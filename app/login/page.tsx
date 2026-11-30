@@ -1,0 +1,128 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useApp } from '../providers';
+import { supabaseConfigured } from '@/lib/supabase/client';
+
+function authMessage(e: { message?: string; code?: string } | null) {
+  const m = (e?.message || '').toLowerCase();
+  const c = e?.code || '';
+  if (c === 'invalid_credentials' || m.includes('invalid login')) return 'Wrong email or password.';
+  if (c === 'user_already_exists' || m.includes('already registered')) return 'That email already has an account. Sign in instead.';
+  if (c === 'email_not_confirmed' || m.includes('not confirmed')) return 'Confirm your email first. Open the link we sent you, then sign in.';
+  if (c === 'weak_password' || m.includes('password should')) return 'Use a password with at least 6 characters.';
+  if (c === 'validation_failed' || m.includes('invalid email') || m.includes('valid email')) return 'Enter a valid email address.';
+  if (c === 'over_request_rate_limit' || c === 'over_email_send_rate_limit' || m.includes('rate limit')) return 'Too many tries. Wait a few minutes, then try again.';
+  if (m.includes('provider is not enabled')) return 'This sign-in method is turned off. Turn it on in Supabase under Authentication → Sign In / Providers.';
+  if (m.includes('fetch') || m.includes('network')) return 'No internet connection. Connect and try again.';
+  return e?.message || 'Sign-in failed. Try again.';
+}
+
+export default function LoginPage() {
+  const { sb, user, toast } = useApp();
+  const router = useRouter();
+  const [mode, setMode] = useState<'in' | 'up'>('in');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [pw, setPw] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (user) router.replace('/');
+  }, [user, router]);
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('error')) setErr('That sign-in link expired or was already used. Try again.');
+  }, []);
+
+  const origin = () => window.location.origin;
+
+  async function google() {
+    if (!sb) return;
+    setErr('');
+    const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${origin()}/auth/callback` } });
+    if (error) setErr(authMessage(error));
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!sb) return;
+    setErr('');
+    if (!email.trim() || !pw) return setErr('Enter your email and password.');
+    setBusy(true);
+    if (mode === 'in') {
+      const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password: pw });
+      if (error) setErr(authMessage(error));
+    } else {
+      const { data, error } = await sb.auth.signUp({
+        email: email.trim(),
+        password: pw,
+        options: { data: { full_name: name.trim() }, emailRedirectTo: `${origin()}/auth/callback` },
+      });
+      if (error) setErr(authMessage(error));
+      else if (!data.session) {
+        toast('Account created. Check your email and open the confirmation link, then sign in.');
+        setMode('in');
+      }
+    }
+    setBusy(false);
+  }
+
+  async function forgot() {
+    if (!sb) return;
+    if (!email.trim()) return setErr('Enter your email above, then tap "Forgot password?" again.');
+    const { error } = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${origin()}/auth/callback?next=/reset-password` });
+    if (error) setErr(authMessage(error));
+    else { setErr(''); toast(`Password reset email sent to ${email.trim()}.`); }
+  }
+
+  return (
+    <>
+      <header className="brand">
+        <div className="logo" aria-hidden="true" />
+        <div>
+          <h1>Trip Ledger</h1>
+          <p className="sub">Split trip expenses with friends and keep every trip in one place.</p>
+        </div>
+      </header>
+      <section className="authbox">
+        {!supabaseConfigured ? (
+          <p className="note">
+            Sign-in isn&apos;t connected yet. Add <code>NEXT_PUBLIC_SUPABASE_URL</code> and <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to your
+            environment variables (see README.md), then redeploy.
+          </p>
+        ) : (
+          <>
+            <button className="btn google" type="button" onClick={google}>Continue with Google</button>
+            <div className="or">or use email</div>
+            <form className="stack" onSubmit={submit} noValidate>
+              {mode === 'up' && (
+                <div className="field">
+                  <label className="label" htmlFor="aName">Your name</label>
+                  <input type="text" id="aName" autoComplete="name" value={name} onChange={e => setName(e.target.value)} />
+                </div>
+              )}
+              <div className="field">
+                <label className="label" htmlFor="aEmail">Email</label>
+                <input type="email" id="aEmail" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} />
+              </div>
+              <div className="field">
+                <label className="label" htmlFor="aPw">Password</label>
+                <input type="password" id="aPw" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} value={pw} onChange={e => setPw(e.target.value)} />
+              </div>
+              <button className="btn" type="submit" disabled={busy}>{mode === 'in' ? 'Sign in' : 'Create account'}</button>
+            </form>
+            <div className="foot spread">
+              <button className="link" type="button" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setErr(''); }}>
+                {mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in'}
+              </button>
+              <button className="link" type="button" onClick={forgot}>Forgot password?</button>
+            </div>
+          </>
+        )}
+        <p className="err" role="alert">{err}</p>
+      </section>
+    </>
+  );
+}

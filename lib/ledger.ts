@@ -1,0 +1,240 @@
+// Trip data shape and all money math. Pure functions, no React or Supabase.
+
+export interface Expense {
+  id: string;
+  desc: string;
+  amt: number;
+  cur: string; // 'PHP' or the trip currency
+  paid: string;
+  split: string[];
+  at: number | null; // ms timestamp when added
+}
+
+export interface Payment {
+  id: string;
+  from: string;
+  to: string;
+  amt: number;
+  cur: string;
+  at: number | null;
+}
+
+export interface Trip {
+  id: string;
+  name: string;
+  country: string;
+  cur: string; // trip currency code; 'PHP' = local trip
+  sym: string;
+  rate: number; // pesos per 1 unit of `cur`
+  members: string[];
+  me: string;
+  expenses: Expense[];
+  payments: Payment[];
+  view: string; // currency for totals: 'PHP' or `cur`
+  lastCur: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** [from, to, cents] */
+export type Transfer = [string, string, number];
+
+export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+const num = (v: unknown) => (typeof v === 'number' ? v : parseFloat(String(v)));
+const pos = (v: unknown) => (num(v) > 0 ? num(v) : null);
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function normalize(raw: any): Trip {
+  const t = raw && typeof raw === 'object' ? raw : {};
+  const cur = /^[A-Z]{3}$/.test(t.cur) ? t.cur : 'PHP';
+  const members: string[] = Array.isArray(t.members) ? [...new Set<string>(t.members.map(String).filter(Boolean))] : [];
+  const pickCur = (c: unknown) => (c === cur ? cur : 'PHP');
+  return {
+    id: String(t.id || newId()),
+    name: String(t.name || 'Untitled trip'),
+    country: String(t.country || ''),
+    cur,
+    sym: String(t.sym || (cur === 'PHP' ? '₱' : cur + ' ')),
+    rate: cur === 'PHP' ? 1 : pos(t.rate) ?? 1,
+    members,
+    me: members.includes(t.me) ? t.me : members[0] || '',
+    expenses: (Array.isArray(t.expenses) ? t.expenses : [])
+      .filter((e: any) => e && num(e.amt) > 0 && Array.isArray(e.split) && e.split.length) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .map((e: any) => ({ // eslint-disable-line @typescript-eslint/no-explicit-any
+        id: String(e.id || newId()),
+        desc: String(e.desc || 'Expense'),
+        amt: num(e.amt),
+        cur: pickCur(e.cur),
+        paid: String(e.paid || ''),
+        split: e.split.map(String),
+        at: pos(e.at),
+      })),
+    payments: (Array.isArray(t.payments) ? t.payments : [])
+      .filter((p: any) => p && num(p.amt) > 0) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .map((p: any) => ({ // eslint-disable-line @typescript-eslint/no-explicit-any
+        id: String(p.id || newId()),
+        from: String(p.from || ''),
+        to: String(p.to || ''),
+        amt: num(p.amt),
+        cur: pickCur(p.cur),
+        at: pos(p.at),
+      })),
+    view: t.view === cur ? cur : 'PHP',
+    lastCur: t.lastCur === 'PHP' ? 'PHP' : cur,
+    createdAt: pos(t.createdAt) ?? Date.now(),
+    updatedAt: pos(t.updatedAt) ?? Date.now(),
+  };
+}
+
+/* ---------- currency ---------- */
+export const isLocal = (T: Trip) => T.cur === 'PHP';
+export const symOf = (T: Trip, c: string) => (c === 'PHP' ? '₱' : T.sym || T.cur + ' ');
+export const otherCur = (T: Trip, c: string) => (c === 'PHP' ? T.cur : 'PHP');
+export const conv = (T: Trip, a: number, from: string, to: string) =>
+  from === to ? a : to === 'PHP' ? a * T.rate : a / T.rate;
+
+export function money(T: Trip, n: number, c: string) {
+  const r = Math.round(Math.abs(n) * 100) / 100;
+  const d = c !== 'PHP' && Number.isInteger(r) ? 0 : 2;
+  return (n < -0.004 ? '−' : '') + symOf(T, c) + r.toLocaleString('en-PH', { minimumFractionDigits: d, maximumFractionDigits: 2 });
+}
+export const peso = (n: number) =>
+  '₱' + (Math.round(n * 100) / 100).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** "≈ ¥1,300" — empty on local trips. */
+export const alt = (T: Trip, a: number, c: string) =>
+  isLocal(T) ? '' : '≈ ' + money(T, conv(T, a, c, otherCur(T, c)), otherCur(T, c));
+export const altP = (T: Trip, a: number, c: string) => (isLocal(T) ? '' : ` (${alt(T, a, c)})`);
+export const curName = (T: Trip, c: string) => (c === 'PHP' ? 'pesos' : T.cur);
+
+export const fmtD = (ms: number, withYear = false) =>
+  new Date(ms).toLocaleDateString('en-PH', withYear ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' });
+
+/* ---------- splitting (all in cents of the display currency) ---------- */
+export function shares(cents: number, split: string[]) {
+  const n = split.length;
+  const base = Math.floor(cents / n);
+  let rem = cents - base * n;
+  const o: Record<string, number> = {};
+  split.forEach(p => {
+    o[p] = base + (rem > 0 ? 1 : 0);
+    if (rem > 0) rem--;
+  });
+  return o;
+}
+
+const cents = (T: Trip, a: number, c: string) => Math.round(conv(T, a, c, T.view) * 100);
+
+export function balances(T: Trip) {
+  const z = () => Object.fromEntries(T.members.map(m => [m, 0])) as Record<string, number>;
+  const b = z(), paid = z(), owed = z(), sent = z(), recv = z();
+  for (const e of T.expenses) {
+    const c = cents(T, e.amt, e.cur);
+    if (e.paid in b) { b[e.paid] += c; paid[e.paid] += c; }
+    const sh = shares(c, e.split);
+    for (const p in sh) if (p in b) { b[p] -= sh[p]; owed[p] += sh[p]; }
+  }
+  for (const p of T.payments) {
+    const c = cents(T, p.amt, p.cur);
+    if (p.from in b) { b[p.from] += c; sent[p.from] += c; }
+    if (p.to in b) { b[p.to] -= c; recv[p.to] += c; }
+  }
+  return { b, paid, owed, sent, recv };
+}
+
+/** Each person pays only the people they actually owe, netted per pair. */
+export function settle(T: Trip): Transfer[] {
+  const d: Record<string, number> = {};
+  const SEP = '\u0001';
+  const has = (m: string) => T.members.includes(m);
+  const add = (a: string, b: string, c: number) => {
+    if (a === b || !c || !has(a) || !has(b)) return;
+    d[a + SEP + b] = (d[a + SEP + b] || 0) + c;
+  };
+  for (const e of T.expenses) {
+    const sh = shares(cents(T, e.amt, e.cur), e.split);
+    for (const p in sh) add(p, e.paid, sh[p]);
+  }
+  for (const p of T.payments) add(p.to, p.from, cents(T, p.amt, p.cur));
+  const out: Transfer[] = [];
+  const done = new Set<string>();
+  for (const k in d) {
+    const [a, b] = k.split(SEP);
+    const pk = [a, b].sort().join(SEP);
+    if (done.has(pk)) continue;
+    done.add(pk);
+    const net = (d[a + SEP + b] || 0) - (d[b + SEP + a] || 0);
+    if (net > 1) out.push([a, b, net]);
+    else if (net < -1) out.push([b, a, -net]);
+  }
+  return out.sort((x, y) => x[0].localeCompare(y[0]) || y[2] - x[2]);
+}
+
+export const grandTotal = (T: Trip) => T.expenses.reduce((s, e) => s + conv(T, e.amt, e.cur, T.view), 0);
+export const tripTotalPHP = (T: Trip) => T.expenses.reduce((s, e) => s + conv(T, e.amt, e.cur, 'PHP'), 0);
+
+export function tripDates(T: Trip) {
+  const ats = T.expenses.map(e => e.at).filter((x): x is number => !!x);
+  if (!ats.length) return 'Started ' + fmtD(T.createdAt, true);
+  const a = Math.min(...ats), b = Math.max(...ats);
+  if (new Date(a).toDateString() === new Date(b).toDateString()) return fmtD(a, true);
+  return `${fmtD(a)} – ${fmtD(b, true)}`;
+}
+
+export function myStats(T: Trip, me: string) {
+  const today = new Date().toDateString();
+  let own = 0, grp = 0, td = 0;
+  const rows: { e: Expense; mine: number; solo: boolean }[] = [];
+  for (const e of T.expenses) {
+    if (!e.split.includes(me)) continue;
+    const mine = shares(cents(T, e.amt, e.cur), e.split)[me];
+    const solo = e.split.length === 1;
+    if (solo) own += mine; else grp += mine;
+    if (e.at && new Date(e.at).toDateString() === today) td += mine;
+    rows.push({ e, mine, solo });
+  }
+  return { own, grp, td, rows: rows.reverse() };
+}
+
+export function summaryText(T: Trip) {
+  const V = T.view, t = settle(T), total = grandTotal(T);
+  return (
+    `${T.name} — Total: ${money(T, total, V)}${altP(T, total, V)}` +
+    (isLocal(T) ? '' : `\nRate: ${symOf(T, T.cur).trim()}1 = ₱${T.rate}`) +
+    '\n\nExpenses:\n' +
+    T.expenses.map(e => `• ${e.desc}: ${money(T, e.amt, e.cur)}${altP(T, e.amt, e.cur)} — paid by ${e.paid}; split: ${e.split.join(', ')}`).join('\n') +
+    (T.payments.length ? '\n\nPayments made:\n' + T.payments.map(p => `• ${p.from} → ${p.to}: ${money(T, p.amt, p.cur)}`).join('\n') : '') +
+    '\n\nStill to settle:\n' +
+    (t.length ? t.map(([f, to, c]) => `• ${f} → ${to}: ${money(T, c / 100, V)}${altP(T, c / 100, V)}`).join('\n') : 'Everyone is settled!')
+  );
+}
+
+/* ---------- backups ---------- */
+export const backupText = (T: Trip) => JSON.stringify({ app: 'tripledger', v: 1, trip: T });
+
+export function parseBackup(txt: string): Trip {
+  const bad = "That doesn't look like backup data. Copy it again and paste the whole thing.";
+  let o: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  try { o = JSON.parse(String(txt).trim()); } catch { throw new Error(bad); }
+  if (o && o.app === 'tripledger' && o.trip) return normalize({ ...o.trip, id: newId(), updatedAt: Date.now() });
+  const S = o && o.app === 'hatian' ? o.data : o;
+  if (S && Array.isArray(S.members) && Array.isArray(S.expenses)) return fromOldCalculator(S);
+  throw new Error(bad);
+}
+
+// The first calculator (a Claude page) stored one Taiwan trip, in NT$ and ₱.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function fromOldCalculator(S: any): Trip {
+  const ts = (x: unknown) => (num(x) > 1e12 ? num(x) : null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ex = S.expenses.map((e: any) => ({ ...e, id: String(e.id), at: ts(e.id), cur: e.cur === 'TWD' ? 'TWD' : 'PHP' }));
+  const ats = ex.map((e: Expense) => e.at).filter(Boolean) as number[];
+  return normalize({
+    id: newId(), name: S.trip || 'Taiwan trip', country: 'Taiwan', cur: 'TWD', sym: 'NT$', rate: num(S.rate) || 1.945,
+    members: S.members, me: S.me, expenses: ex,
+    payments: (S.payments || []).map((p: any) => ({ ...p, id: String(p.id), at: ts(p.id) })), // eslint-disable-line @typescript-eslint/no-explicit-any
+    view: S.view === 'TWD' ? 'TWD' : 'PHP', lastCur: S.cur === 'PHP' ? 'PHP' : 'TWD',
+    createdAt: ats.length ? Math.min(...ats) : Date.now(), updatedAt: Date.now(),
+  });
+}
