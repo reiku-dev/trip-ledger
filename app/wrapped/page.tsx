@@ -100,6 +100,46 @@ function MiniMap({ kind, visited, onKm }: { kind: 'world' | 'ph'; visited: strin
   );
 }
 
+type W = ReturnType<typeof wrap>;
+
+/** The whole year on one card: what gets saved and shared. */
+function Recap({ w, y, who, home, setKm, km }: { w: W; y: number; who: string; home: string; km: number; setKm?: (n: number) => void }) {
+  const maxMonth = Math.max(1, ...w.months);
+  return (<>
+    <div className="w-top"><Avatar /><div><Brand /><div className="w-title">{who} {y} in travel</div></div></div>
+    <div className="w-grid four">
+      <div className="w-stat big"><b>{w.sorted.length}</b><span>trip{w.sorted.length === 1 ? '' : 's'}</span></div>
+      <div className="w-stat big"><b>{w.days}</b><span>days away</span></div>
+      <div className="w-stat"><b>{w.countries.length}</b><span>{w.countries.length === 1 ? 'country' : 'countries'} abroad</span></div>
+      <div className="w-stat"><b>{w.provinces.length}</b><span>PH province{w.provinces.length === 1 ? '' : 's'}</span></div>
+    </div>
+    {w.countries.length
+      ? <MiniMap kind="world" visited={[home, ...w.countries]} onKm={setKm} />
+      : w.provinces.length ? <MiniMap kind="ph" visited={w.provinces} /> : null}
+    <div className="w-flagline"><span className="w-flags sm">{w.countries.map(c => <span key={c}>{flag(c)}</span>)}{w.provinces.length > 0 && <span>{flag('PH')}</span>}</span>
+      {km > 0 && <span>≈ {(Math.round(km / 10) * 10).toLocaleString('en-PH')} km flown</span>}</div>
+    {(w.cities.length > 0 || w.provinces.length > 0) && <div className="w-tags sm">
+      {w.cities.slice(0, 8).map(c => <span key={c.c + c.p}>{c.p}</span>)}
+      {w.provinces.slice(0, 6).map(p => <span key={p} className="alt">{provinceName(p)}</span>)}
+    </div>}
+    <div className="w-months sm" aria-label="Days away each month">
+      {w.months.map((d, m) => <div key={m} className={d ? 'on' : ''}><i style={{ height: `${Math.max(d ? 18 : 6, (d / maxMonth) * 100)}%` }} /><span>{MONTHS[m]}</span></div>)}
+    </div>
+    <div className="w-sec">
+      <div className="between"><span className="w-lab">I spent</span><b className="w-amt">{short(w.mine)}</b></div>
+      {w.days > 0 && <div className="w-sub">about {short(w.mine / w.days)} a day</div>}
+      {w.catList.length > 0 && <div className="w-stack">{w.catList.map(([id, v]) => <i key={id} style={{ flexGrow: v, background: categoryOf(id).color }} />)}</div>}
+      <div className="w-legend">{w.catList.slice(0, 4).map(([id, v]) => <span key={id}><i style={{ background: categoryOf(id).color }} />{categoryOf(id).label} {Math.round((v / (w.mine || 1)) * 100)}%</span>)}</div>
+    </div>
+    <div className="w-sec rows">
+      {w.biggest && <div className="w-row"><span>Biggest trip</span><b>{w.biggest.name}</b></div>}
+      {w.longest && <div className="w-row"><span>Longest trip</span><b>{tripDays(w.longest)} days</b></div>}
+      {w.crew.length > 0 && <div className="w-row"><span>Travel crew</span><b>{w.crew.slice(0, 3).map(c => c[0]).join(', ')}{w.crew.length > 3 ? ` +${w.crew.length - 3}` : ''}</b></div>}
+    </div>
+    <Foot />
+  </>);
+}
+
 function Brand() { return <div className="w-kicker">Trip Ledger · Wrapped</div>; }
 function Foot() { return <div className="w-foot">mytrip-ledger.vercel.app</div>; }
 
@@ -118,7 +158,8 @@ export default function WrappedPage() {
   const [i, setI] = useState(0);
   const card = useRef<HTMLDivElement>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'' | 'summary' | 'slide'>('');
+  const recap = useRef<HTMLDivElement>(null);
   const who = first ? `${first}'s` : 'My';
   const maxMonth = Math.max(1, ...w.months);
   const topCat = w.catList[0];
@@ -180,23 +221,7 @@ export default function WrappedPage() {
       {!w.crew.length && <div className="w-note">Solo all year. Respect.</div>}
       <Foot />
     </> },
-    { key: 'summary', cls: 'w-s-sum', body: <>
-      <div className="w-top"><Avatar /><div><Brand /><div className="w-title">{who} {y} in travel</div></div></div>
-      <div className="w-flags">{w.countries.map(c => <span key={c} title={countryName(c)}>{flag(c)}</span>)}{w.provinces.length > 0 && <span title="Philippines">{flag('PH')}</span>}</div>
-      <div className="w-grid">
-        <div className="w-stat big"><b>{w.sorted.length}</b><span>trip{w.sorted.length === 1 ? '' : 's'}</span></div>
-        <div className="w-stat big"><b>{w.days}</b><span>days away</span></div>
-        <div className="w-stat"><b>{w.countries.length}</b><span>{w.countries.length === 1 ? 'country' : 'countries'} abroad</span></div>
-        <div className="w-stat"><b>{w.provinces.length}</b><span>PH province{w.provinces.length === 1 ? '' : 's'}</span></div>
-      </div>
-      <div className="w-row"><span>I spent</span><b>{short(w.mine)}</b></div>
-      {w.catList.length > 0 && <div className="w-stack" aria-label="Spending by category">{w.catList.map(([id, v]) => <i key={id} style={{ flexGrow: v, background: categoryOf(id).color }} title={categoryOf(id).label} />)}</div>}
-      {topCat && <div className="w-row"><span>Most on</span><b>{categoryOf(topCat[0]).label}</b></div>}
-      {w.biggest && <div className="w-row"><span>Biggest trip</span><b>{w.biggest.name}</b></div>}
-      {w.crew[0] && <div className="w-row"><span>Top travel buddy</span><b>{w.crew[0][0]}</b></div>}
-      {(w.cities.length > 0 || w.provinces.length > 0) && <div className="w-places">{[...w.cities.map(c => c.p), ...w.provinces.map(provinceName)].slice(0, 8).join(' · ')}</div>}
-      <Foot />
-    </> },
+    { key: 'summary', cls: 'w-s-sum', body: <Recap w={w} y={y} who={who} home={home} km={km} /> },
   ];
   const n = slides.length;
   const at = Math.min(i, n - 1);
@@ -208,23 +233,32 @@ export default function WrappedPage() {
     return () => window.removeEventListener('keydown', k);
   });
 
-  async function share() {
-    if (!card.current) return;
-    setBusy(true);
+  async function capture(el: HTMLElement) {
+    const { toCanvas } = await import('html-to-image');
+    const c = await toCanvas(el, { pixelRatio: 1080 / el.offsetWidth, cacheBust: true, backgroundColor: '#0b1018' });
+    const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.92));
+    if (!blob) throw new Error();
+    return blob;
+  }
+  function saveFile(blob: Blob, name: string) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  async function share(which: 'summary' | 'slide') {
+    const el = which === 'summary' ? recap.current : card.current;
+    if (!el) return;
+    setBusy(which);
     try {
-      const { toBlob } = await import('html-to-image');
-      const blob = await toBlob(card.current, { pixelRatio: 3, cacheBust: true });
-      if (!blob) throw new Error();
-      const file = new File([blob], `trip-ledger-${y}-${slides[at].key}.png`, { type: 'image/png' });
+      const blob = await capture(el);
+      const name = which === 'summary' ? `trip-ledger-${y}-wrapped.jpg` : `trip-ledger-${y}-${slides[at].key}.jpg`;
+      const file = new File([blob], name, { type: 'image/jpeg' });
+      if (which === 'summary') { saveFile(blob, name); toast('Saved to your phone.'); }
       if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: `My ${y} in travel` });
-      else {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-        toast('Image saved.');
-      }
+      else if (which === 'slide') { saveFile(blob, name); toast('Image saved.'); }
     } catch (e) { if ((e as Error)?.name !== 'AbortError') toast('Couldn’t create the image. Take a screenshot instead.'); }
-    setBusy(false);
+    setBusy('');
   }
 
   if (!user) return <p className="empty center">Loading…</p>;
@@ -255,9 +289,11 @@ export default function WrappedPage() {
         </div>
         <div className="w-nav">
           <button type="button" className="btn ghost" aria-label="Previous" disabled={at === 0} onClick={() => go(-1)}>‹</button>
-          <button type="button" className="btn mango" disabled={busy} onClick={share}>{busy ? 'Creating image…' : 'Share this slide'}</button>
+          <button type="button" className="btn mango" disabled={!!busy} onClick={() => share('summary')}>{busy === 'summary' ? 'Creating image…' : 'Save & share summary'}</button>
           <button type="button" className="btn ghost" aria-label="Next" disabled={at === n - 1} onClick={() => go(1)}>›</button>
         </div>
+        {slides[at].key !== 'summary' && <button type="button" className="link center-link" disabled={!!busy} onClick={() => share('slide')}>{busy === 'slide' ? 'Creating image…' : 'Share just this slide'}</button>}
+        <div className="w-offscreen" aria-hidden="true"><div className="wrapped w-s-sum w-recap" ref={recap}><Recap w={w} y={y} who={who} home={home} km={km} setKm={setKm} /></div></div>
       </>) : <p className="empty center">No trips in {y} yet.</p>}
     </>
   );

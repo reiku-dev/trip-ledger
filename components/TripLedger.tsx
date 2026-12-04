@@ -230,25 +230,46 @@ function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip
   const V = T.view;
   const { toast } = useApp();
   const t = settle(T);
+  const me = T.me;
   return (
     <>
       <section className="card">
         <div className="between"><h2>Who pays whom</h2></div>
         <p className="hint">Each person pays only the people they owe.{!isLocal(T) && ` Shown in ${curName(T, V)}.`}</p>
-        <div className="stack" style={{ gap: 8 }}>
-          {t.length ? t.map(([f, to, c]) => (
-            <div className="pay" key={f + '>' + to}>
-              <span className="who">{f}</span><span className="arrow">→</span><span className="who">{to}</span>
-              <span className="v">{money(T, c / 100, V)}<small>{alt(T, c / 100, V)}</small></span>
-              {(() => { const pay = T.accounts.find(a => a.memberName === to)?.pay; return pay ? (
-                <button type="button" className="btn mango sm" onClick={() => onPay({ from: f, to, cents: c, pay })}>Pay via GCash</button>) : null; })()}
-              <button type="button" className="btn sm" onClick={() => {
-                update(x => { x.payments.push({ id: newId(), from: f, to, amt: c / 100, cur: V, at: Date.now() }); });
-                toast(`Recorded: ${f} paid ${to}.`);
-              }}>Mark paid</button>
-            </div>
-          )) : <p className="empty">{T.expenses.length ? 'Everyone is settled. Nothing to pay.' : 'Add expenses to see who owes whom.'}</p>}
-        </div>
+        {t.length ? (
+          <div className="stack" style={{ gap: 12 }}>
+            {[...new Set(t.map(x => x[1]))]
+              .map(to => ({ to, rows: t.filter(x => x[1] === to), sum: t.filter(x => x[1] === to).reduce((a, x) => a + x[2], 0) }))
+              .sort((a, b) => b.sum - a.sum)
+              .map(({ to, rows, sum }) => {
+                const pay = T.accounts.find(a => a.memberName === to)?.pay;
+                return (
+                  <div className="sgroup" key={to}>
+                    <div className="sg-head">
+                      <span>{to === me ? <>Owed to <b>you</b></> : <>Pay <b>{to}</b></>}</span>
+                      <span className="v">{money(T, sum / 100, V)}</span>
+                    </div>
+                    {pay?.number && <div className="sg-gcash">GCash {pay.name ? `${pay.name} · ` : ''}{pay.number}</div>}
+                    {rows.map(([f, , c]) => (
+                      <div className={`sg-row${f === me ? ' me' : ''}`} key={f}>
+                        <div className="sg-line">
+                          <span className="who">{f}{f === me && <span className="tag soft">you</span>}</span>
+                          <span className="v">{money(T, c / 100, V)}{!isLocal(T) && <small>{alt(T, c / 100, V)}</small>}</span>
+                        </div>
+                        <div className={`sg-acts${pay ? '' : ' one'}`}>
+                          {pay && <button type="button" className="btn mango sm" onClick={() => onPay({ from: f, to, cents: c, pay })}>Pay via GCash</button>}
+                          <button type="button" className="btn soft sm" onClick={() => {
+                            update(x => { x.payments.push({ id: newId(), from: f, to, amt: c / 100, cur: V, at: Date.now() }); });
+                            toast(`Recorded: ${f} paid ${to}.`);
+                          }}>✓ Mark paid</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+          </div>
+        ) : <p className="empty">{T.expenses.length ? 'Everyone is settled. Nothing to pay.' : 'Add expenses to see who owes whom.'}</p>}
       </section>
       <section className="card">
         <div className="between"><h2>Payments made</h2><button type="button" className="btn soft sm" onClick={onRecord}>Record payment</button></div>
