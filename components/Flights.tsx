@@ -67,7 +67,8 @@ export function FlightRow({ T, f, onOpen, compact }: { T: Trip; f: Flight; onOpe
       {!compact && (f.ref || code) && (
         <span className="fl-acts">
           {f.ref && <button type="button" className="link" onClick={() => { navigator.clipboard?.writeText(f.ref).then(() => toast('Booking reference copied.')).catch(() => {}); }}>Booking {f.ref} · copy</button>}
-          {code && f.number && !past && <a className="link" href={`https://www.google.com/search?q=${encodeURIComponent(code.replace(' ', '') + ' flight status')}`} target="_blank" rel="noreferrer">Flight status</a>}
+          {code && f.number && <a className="link" href={`https://www.google.com/search?q=${encodeURIComponent(code.replace(' ', '') + ' flight status')}`} target="_blank" rel="noreferrer">Flight status</a>}
+          {code && f.number && past && <a className="link" href={`https://www.flightradar24.com/data/flights/${encodeURIComponent(code.replace(' ', '').toLowerCase())}`} target="_blank" rel="noreferrer">Flight history</a>}
         </span>
       )}
       {!compact && f.note && <p className="hint" style={{ margin: '6px 0 0' }}>{f.note}</p>}
