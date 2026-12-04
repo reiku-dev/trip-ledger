@@ -50,9 +50,14 @@ function wrap(trips: Trip[], home: string, year: number) {
   }
   const catList = [...cats.entries()].filter(c => c[1] > 0).sort((a, b) => b[1] - a[1]);
 
+  // Rank travel buddies by trips together, then by expenses shared with you.
   const buddies = new Map<string, number>();
-  for (const t of sorted) for (const m of t.members) if (m !== t.me) buddies.set(m, (buddies.get(m) || 0) + 1);
-  const crew = [...buddies.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const sharedX = new Map<string, number>();
+  for (const t of sorted) {
+    for (const m of t.members) if (m !== t.me) buddies.set(m, (buddies.get(m) || 0) + 1);
+    for (const e of t.expenses) if (e.split.includes(t.me)) for (const m of e.split) if (m !== t.me) sharedX.set(m, (sharedX.get(m) || 0) + 1);
+  }
+  const crew = [...buddies.entries()].sort((a, b) => b[1] - a[1] || (sharedX.get(b[0]) || 0) - (sharedX.get(a[0]) || 0) || a[0].localeCompare(b[0]));
   const biggest = [...sorted].sort((a, b) => tripTotalPHP(b) - tripTotalPHP(a))[0];
   const allCountries = new Set(sorted.map(t => t.countryCode || home)).size;
   return { allCountries, sorted, countries, provinces, cities, days, longest, months, mine, catList, priciest, crew, biggest };
