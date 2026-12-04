@@ -7,18 +7,69 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const BUCKET = 'trip-media';
 
+type Src = { el: CanvasImageSource; w: number; h: number; done: () => void };
+
+function isHeic(file: Blob) {
+  const name = (file as File).name || '';
+  return /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(name);
+}
+
+/** Load via <img> onload (more forgiving than img.decode(), which Chrome rejects for big photos). */
+function loadImg(blob: Blob): Promise<Src> {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => res({ el: img, w: img.naturalWidth, h: img.naturalHeight, done: () => URL.revokeObjectURL(url) });
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('decode')); };
+    img.src = url;
+  });
+}
+
+async function loadBitmap(blob: Blob, maxSide: number): Promise<Src> {
+  if (typeof createImageBitmap !== 'function') throw new Error('no bitmap');
+  // Decode straight to a smaller size when we can: huge phone photos run out of memory otherwise.
+  let bmp: ImageBitmap;
+  try {
+    bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' } as ImageBitmapOptions);
+    if (Math.max(bmp.width, bmp.height) > maxSide * 2) {
+      const k = (maxSide * 2) / Math.max(bmp.width, bmp.height);
+      const small = await createImageBitmap(bmp, { resizeWidth: Math.round(bmp.width * k), resizeHeight: Math.round(bmp.height * k), resizeQuality: 'high' });
+      bmp.close(); bmp = small;
+    }
+  } catch {
+    bmp = await createImageBitmap(blob);
+  }
+  return { el: bmp, w: bmp.width, h: bmp.height, done: () => bmp.close() };
+}
+
+async function heicToJpeg(file: Blob): Promise<Blob> {
+  const heic2any = (await import('heic2any')).default;
+  const out = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
+  return Array.isArray(out) ? out[0] : out;
+}
+
+async function loadAny(file: Blob, maxSide: number): Promise<Src> {
+  const tries: Array<() => Promise<Src>> = [() => loadBitmap(file, maxSide), () => loadImg(file)];
+  for (const t of tries) { try { return await t(); } catch { /* next */ } }
+  // Samsung/iPhone "high efficiency" photos (HEIC) aren't readable by Chrome; convert them first.
+  if (isHeic(file) || !file.type || /octet/.test(file.type)) {
+    try {
+      const jpg = await heicToJpeg(file);
+      try { return await loadBitmap(jpg, maxSide); } catch { return await loadImg(jpg); }
+    } catch { /* fall through */ }
+  }
+  throw new Error('This photo format can’t be opened. Try a screenshot of it, or set your camera to save JPEG instead of “High efficiency”.');
+}
+
 /** Resize an image file to fit within maxW×maxH (or crop to exactly w×h) and re-encode as JPEG. */
 export async function compressImage(file: Blob, opts: { maxW: number; maxH: number; crop?: boolean; quality?: number }): Promise<Blob> {
-  const url = URL.createObjectURL(file);
+  const src = await loadAny(file, Math.max(opts.maxW, opts.maxH));
   try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    let sw = img.naturalWidth, sh = img.naturalHeight, sx = 0, sy = 0, w: number, h: number;
+    let sw = src.w, sh = src.h, sx = 0, sy = 0, w: number, h: number;
     if (opts.crop) {
       const target = opts.maxW / opts.maxH;
       if (sw / sh > target) { const nw = sh * target; sx = (sw - nw) / 2; sw = nw; } else { const nh = sw / target; sy = (sh - nh) / 2; sh = nh; }
-      w = Math.min(opts.maxW, sw); h = Math.round(w / target);
+      w = Math.round(Math.min(opts.maxW, sw)); h = Math.round(w / target);
     } else {
       const k = Math.min(1, opts.maxW / sw, opts.maxH / sh);
       w = Math.round(sw * k); h = Math.round(sh * k);
@@ -26,12 +77,13 @@ export async function compressImage(file: Blob, opts: { maxW: number; maxH: numb
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
     const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
-    return await new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('encode'))), 'image/jpeg', opts.quality ?? 0.82));
+    ctx.drawImage(src.el, sx, sy, sw, sh, 0, 0, w, h);
+    return await new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Couldn’t process this photo. Try another one.'))), 'image/jpeg', opts.quality ?? 0.82));
   } finally {
-    URL.revokeObjectURL(url);
+    src.done();
   }
 }
 
