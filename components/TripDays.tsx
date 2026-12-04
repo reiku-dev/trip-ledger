@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { dailySpend, money, newId, todayYmd, type DayNote, type PlanItem, type Trip } from '@/lib/ledger';
 import { Sheet } from './ui';
 import { FlightRow, sortFlights } from './Flights';
+import { tripWeather, wxIcon, type DayWx } from '@/lib/weather';
 
 export const MOODS: [string, string][] = [['😍', 'Amazing'], ['😄', 'Great'], ['🙂', 'Good'], ['😐', 'Okay'], ['😩', 'Tiring'], ['🤒', 'Rough']];
 const dayLabel = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -18,6 +19,14 @@ export function DaysTab({ T, update, onSettings }: { T: Trip; update: Update; on
   const [plan, setPlan] = useState<{ day: string; item?: PlanItem } | null>(null);
   const [note, setNote] = useState('');
   const refs = useRef<Record<string, HTMLElement | null>>({});
+  const [wx, setWx] = useState<Record<string, DayWx>>({});
+  const wxKey = days.join() + '|' + T.places.slice(0, 3).join() + T.provinces[0] + T.countryCode;
+  useEffect(() => {
+    let ok = true;
+    tripWeather(T, days).then(w => { if (ok) setWx(w); }).catch(() => {});
+    return () => { ok = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wxKey]);
   const today = todayYmd();
 
   useEffect(() => {
@@ -63,6 +72,11 @@ export function DaysTab({ T, update, onSettings }: { T: Trip; update: Update; on
               <div><span className="day-n">Day {i + 1}{d === today && <span className="tag">today</span>}</span><h2>{dayLabel(d)}</h2></div>
               <div className="day-r">{j?.mood && <span className="mood" title={MOODS.find(m => m[0] === j.mood)?.[1]}>{j.mood}</span>}<span className="num">{money(T, by[d] / 100, V)}</span></div>
             </div>
+            {wx[d] && (() => { const [, ic, label] = wxIcon(wx[d].code); return (
+              <div className="wx" title={label}><span className="wx-i" aria-hidden="true">{ic}</span><span>{label}</span><b className="num">{wx[d].hi}°</b><span className="num lo">{wx[d].lo}°</span>
+                {wx[d].rain != null && wx[d].rain! >= 20 && <span className="wx-rain">💧 {wx[d].rain}%</span>}
+                {d > today && <span className="wx-tag">forecast</span>}</div>
+            ); })()}
             {sortFlights(T.flights.filter(f => f.date === d)).map(f => <div key={f.id} style={{ marginTop: 10 }}><FlightRow T={T} f={f} compact /></div>)}
             {items.length > 0 && (
               <ul className="plan">

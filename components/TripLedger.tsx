@@ -99,6 +99,10 @@ export default function TripLedger({ trip }: { trip: Trip }) {
           <ChecklistCard T={T} update={update} />
           <TripMap T={T} onEdit={() => setSheet('settings')} />
           <Overview T={T} />
+          {(T.expenses.length > 0 || T.cover) && (
+            <Link href={`/recap?id=${encodeURIComponent(T.id)}`} className="recap-cta">
+              <span><b>Trip recap</b><br /><small>One image of this trip to share or keep</small></span><span className="go">Make recap</span></Link>
+          )}
         </>
       )}
       {tab === 'days' && <DaysTab T={T} update={update} onSettings={() => setSheet('settings')} />}

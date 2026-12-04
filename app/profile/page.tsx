@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { InstallRow } from '@/components/InstallPrompt';
+import { BadgesCard } from '@/components/Badges';
 import { useApp, useFirstName, useRequireUser } from '../providers';
 import { countryName, flag } from '@/lib/countries';
 import { daysUntil, maskNumber, passportState, type Profile, type Visa } from '@/lib/profile';
@@ -84,6 +85,8 @@ export default function ProfilePage() {
         <div className="stat"><span className="k">Trips</span><span className="v">{trips.length}</span><small>logged</small></div>
         <div className="stat"><span className="k">Total spent</span><span className="v sm">{peso(trips.reduce((s, t) => s + tripTotalPHP(t), 0)).replace(/\.\d\d$/, '')}</span><small>all trips</small></div>
       </div>
+
+      <BadgesCard />
 
       <section className="card">
         <div className="between"><h2>About you</h2><button className="btn soft sm" type="button" onClick={() => setSheet('about')}>Edit</button></div>
