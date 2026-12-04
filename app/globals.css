@@ -431,7 +431,9 @@ label.btn.is-busy { opacity: .6; }
 .wrapped-banner b { font-family: var(--f-display); font-size: 17px; }
 .wrapped-banner span.go { background: var(--mango); color: var(--mango-ink); border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 13px; white-space: nowrap; }
 .mapbox path.arc { fill: none; stroke: var(--owe); stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: 5 5; vector-effect: non-scaling-stroke; pointer-events: none;
-  filter: drop-shadow(0 0 2px rgba(0, 0, 0, .35)); animation: dash 1.2s linear infinite; }
+  stroke-opacity: .6; }
+.mapbox path.plane, .w-map path.plane { fill: var(--owe); stroke: #fff; stroke-width: 1.3; vector-effect: non-scaling-stroke; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .35)); pointer-events: none; }
+.w-map path.plane { fill: #fff; stroke: var(--mango); }
 @keyframes dash { to { stroke-dashoffset: -10; } }
 @media (prefers-reduced-motion: reduce) { .mapbox path.arc { animation: none; } }
 .tripcard .flagbox.photo { background-size: cover; background-position: center; position: relative; width: 56px; height: 56px; }

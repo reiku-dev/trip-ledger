@@ -9,7 +9,7 @@ import { conv, myStats, peso, tripDates, tripDays, tripRange, tripTotalPHP, trip
 import { countryName, flag, provinceName } from '@/lib/countries';
 import { categoryOf } from '@/lib/categories';
 import Avatar from '@/components/Avatar';
-import { loadMap } from '@/components/MapView';
+import { flightPath, loadMap, Plane, pointOn } from '@/components/MapView';
 
 const MANILA: [number, number] = [120.98, 14.6];
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
@@ -85,7 +85,7 @@ function MiniMap({ kind, visited, onKm }: { kind: 'world' | 'ph'; visited: strin
     }
     const path = geoPath(proj);
     const shapes = feats.map(f => ({ id: f.id, d: path(f) || '', on: set.has(f.id) }));
-    const arcs = kind === 'world' ? hits.map(f => path({ type: 'LineString', coordinates: [MANILA, geoCentroid(f)] }) || '') : [];
+    const arcs = kind === 'world' ? hits.filter(f => f.id !== 'PH').map(f => flightPath(proj(MANILA)!, proj(geoCentroid(f) as [number, number])!)) : [];
     const km = kind === 'world' ? hits.reduce((s, f) => s + geoDistance(MANILA, geoCentroid(f)) * 6371 * 2, 0) : 0;
     const o = proj(MANILA);
     return { shapes, arcs, km, o };
@@ -94,7 +94,7 @@ function MiniMap({ kind, visited, onKm }: { kind: 'world' | 'ph'; visited: strin
   return (
     <svg className="w-map" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Map of places visited">
       {out?.shapes.map(s => <path key={s.id} d={s.d} className={s.on ? 'on' : ''} />)}
-      {out?.arcs.map((d, i) => <path key={i} d={d} className="arc" />)}
+      {out?.arcs.map((d, i) => <g key={i}><path d={d} className="arc" /><Plane at={pointOn(d, 0.62)} size={0.55} /></g>)}
       {out?.o && kind === 'world' && <circle cx={out.o[0]} cy={out.o[1]} r={3.5} className="origin" />}
     </svg>
   );
