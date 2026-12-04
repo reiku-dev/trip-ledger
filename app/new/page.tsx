@@ -16,7 +16,18 @@ export default function NewTripPage() {
   const { snap, store, profile, toast } = useApp();
   const firstName = useFirstName();
   const router = useRouter();
-  const [mode, setMode] = useState<'new' | 'import'>('new');
+  const [mode, setMode] = useState<'new' | 'join' | 'import'>('new');
+  const [link, setLink] = useState('');
+  const [joinErr, setJoinErr] = useState('');
+  // Importing a backup is reached from Profile (/new?import=1), not from a tab here.
+  useEffect(() => { if (new URLSearchParams(location.search).get('import')) setMode('import'); }, []);
+  function doJoin(e: React.FormEvent) {
+    e.preventDefault();
+    const v = link.trim();
+    const m = v.match(/[?&]code=([a-z0-9]+)/i) || v.match(/^([a-z0-9]{6,20})$/i);
+    if (!m) return setJoinErr('Paste the invite link, or type the code at the end of it (after “code=”).');
+    router.push(`/join?code=${encodeURIComponent(m[1].toLowerCase())}`);
+  }
 
   const latest = useMemo(() => Object.values(snap.trips).sort((a, b) => b.createdAt - a.createdAt)[0], [snap.trips]);
   const defaultMe = latest?.me || firstName;
@@ -94,13 +105,32 @@ export default function NewTripPage() {
 
   return (
     <>
-      <header className="hello"><h1>New trip</h1></header>
-      <div className="seg" role="tablist" aria-label="Start a trip">
-        <button type="button" role="tab" aria-selected={mode === 'new'} onClick={() => setMode('new')}>Start fresh</button>
-        <button type="button" role="tab" aria-selected={mode === 'import'} onClick={() => setMode('import')}>Import backup</button>
-      </div>
+      <header className="hello"><h1>{mode === 'import' ? 'Import a trip' : 'New trip'}</h1></header>
+      {mode !== 'import' && (
+        <div className="seg" role="tablist" aria-label="Start a trip">
+          <button type="button" role="tab" aria-selected={mode === 'new'} onClick={() => setMode('new')}>Start fresh</button>
+          <button type="button" role="tab" aria-selected={mode === 'join'} onClick={() => setMode('join')}>Join a trip</button>
+        </div>
+      )}
 
-      {mode === 'new' ? (
+      {mode === 'join' && (
+        <form className="card stack" onSubmit={doJoin}>
+          <p>Got an invite from a friend? Paste their invite link or enter the code.</p>
+          <div className="field"><label className="label" htmlFor="jLink">Invite link or code</label>
+            <input id="jLink" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="go"
+              placeholder="mytrip-ledger.vercel.app/join?code=…" value={link} onChange={e => { setLink(e.target.value); setJoinErr(''); }} /></div>
+          {typeof navigator !== 'undefined' && 'clipboard' in navigator && (
+            <button type="button" className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={async () => {
+              try { const t = await navigator.clipboard.readText(); if (t) { setLink(t.trim()); setJoinErr(''); } } catch { setJoinErr('Couldn’t read the clipboard. Long-press the box and tap Paste.'); }
+            }}>Paste link</button>
+          )}
+          <p className="err" role="alert">{joinErr}</p>
+          <button className="btn block" type="submit" disabled={!link.trim()}>Join trip</button>
+          <p className="hint">The trip owner can find the link in the trip’s settings, under “Share with your group”.</p>
+        </form>
+      )}
+
+      {mode === 'join' ? null : mode === 'new' ? (
         <form className="card stack" onSubmit={create} noValidate>
           <div className="field">
             <span className="label">Where to?</span>
