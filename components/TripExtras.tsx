@@ -6,7 +6,7 @@ import { useApp } from '@/app/providers';
 import { alt, conv, daysLeft, defaultChecklist, grandTotal, isLocal, money, newId, symOf, type PayInfo, type Trip } from '@/lib/ledger';
 import { compressImage, mediaPath, removeImage, uploadImage, useSignedUrl } from '@/lib/media';
 import { Sheet } from './ui';
-import { CITY_SUGGESTIONS } from '@/lib/cities';
+import { CITY_SUGGESTIONS, PH_SPOTS } from '@/lib/cities';
 
 type Update = (fn: (t: Trip) => void) => void;
 
@@ -251,7 +251,7 @@ export function Confetti({ fire }: { fire: number }) {
 }
 
 /* ---------- Places visited (international trips) ---------- */
-export function PlacesField({ code, value, onChange, label = 'Places visited' }: { code: string; value: string[]; onChange: (v: string[]) => void; label?: string }) {
+export function PlacesField({ code, value, onChange, label = 'Places visited', provinces }: { code: string; value: string[]; onChange: (v: string[]) => void; label?: string; provinces?: string[] }) {
   const [txt, setTxt] = useState('');
   const has = (p: string) => value.some(v => v.toLowerCase() === p.toLowerCase());
   const add = (raw: string) => {
@@ -259,7 +259,8 @@ export function PlacesField({ code, value, onChange, label = 'Places visited' }:
     if (parts.length) onChange([...value, ...parts].slice(0, 40));
     setTxt('');
   };
-  const ideas = (CITY_SUGGESTIONS[code] || []).filter(p => !has(p)).slice(0, 10);
+  const pool = provinces ? provinces.flatMap(p => PH_SPOTS[p] || []) : CITY_SUGGESTIONS[code] || [];
+  const ideas = [...new Set(pool)].filter(p => !has(p)).slice(0, 10);
   return (
     <div className="field"><span className="label">{label}</span>
       {value.length > 0 && <div className="chips">

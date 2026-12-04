@@ -20,7 +20,7 @@ function wrap(trips: Trip[], home: string, year: number) {
   const abroad = sorted.filter(t => t.countryCode && t.countryCode !== home);
   const countries = [...new Set(abroad.map(t => t.countryCode))];
   const provinces = [...new Set(sorted.filter(t => t.countryCode === 'PH').flatMap(t => t.provinces))];
-  const cities = abroad.flatMap(t => t.places.map(p => ({ p, c: t.countryCode })));
+  const cities = sorted.flatMap(t => t.places.map(p => ({ p, c: t.countryCode })));
   const days = sorted.reduce((s, t) => s + tripDays(t), 0);
   const longest = [...sorted].sort((a, b) => tripDays(b) - tripDays(a))[0];
 

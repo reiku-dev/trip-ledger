@@ -11,6 +11,7 @@ import {
 import { CATEGORIES, categoryOf, guessCategory, type CategoryId } from '@/lib/categories';
 import { countryName, flag, provinceName } from '@/lib/countries';
 import { CatIcon, Icon, ProvincePicker, Sheet } from './ui';
+import TripMap from './TripMap';
 import { BudgetCard, BudgetSheet, ChecklistCard, Confetti, CoverField, PaySheet, PlacesField, ReceiptField, useCoverUrl } from './TripExtras';
 import type { PayInfo } from '@/lib/ledger';
 
@@ -89,6 +90,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
         <>
           <BudgetCard T={T} onEdit={() => setSheet('budget')} />
           <ChecklistCard T={T} update={update} />
+          <TripMap T={T} onEdit={() => setSheet('settings')} />
           <Overview T={T} />
         </>
       )}
@@ -509,7 +511,9 @@ function SettingsSheet({ T, update, onClose, onBudget }: { T: Trip; update: (fn:
             {T.provinces.map(p => <span className="chip" key={p}>{provinceName(p)}<button type="button" aria-label={`Remove ${provinceName(p)}`} onClick={() => update(t => { t.provinces = t.provinces.filter(x => x !== p); })}>×</button></span>)}
             <button type="button" className="pick" onClick={() => setProvOpen(true)}>+ Add province</button>
           </div></div>
-      ) : (<>
+      ) : null}
+      {L && <PlacesField code="PH" value={T.places} provinces={T.provinces} label="Places visited (optional)" onChange={v => update(t => { t.places = v; })} />}
+      {L ? null : (<>
         <PlacesField code={T.countryCode} value={T.places} onChange={v => update(t => { t.places = v; })} />
         <div className="field"><label className="label" htmlFor="sRate">Exchange rate</label>
           <div className="ratebox"><span>{symOf(T, T.cur).trim()}1 = ₱</span>

@@ -75,7 +75,7 @@ export default function NewTripPage() {
     const country = c?.name || code;
     const where = local && provinces.length ? provinceName(provinces[0]) : country;
     const T = normalize({
-      id: newId(), name: name.trim() || `${where} trip`, country, countryCode: code, provinces: local ? provinces : [], places: local ? [] : places,
+      id: newId(), name: name.trim() || `${where} trip`, country, countryCode: code, provinces: local ? provinces : [], places,
       startDate: start, endDate: end || start, cur: local ? 'PHP' : cur, sym: local ? '₱' : sym, rate: r,
       members, me: meName, expenses: [], payments: [], view: 'PHP', lastCur: local ? 'PHP' : cur, createdAt: Date.now(), updatedAt: Date.now(),
     });
@@ -121,7 +121,7 @@ export default function NewTripPage() {
             </div>
           ) : null}
 
-          {!local && code && <PlacesField code={code} value={places} onChange={setPlaces} label="Cities or places you'll visit" />}
+          {code && <PlacesField code={local ? 'PH' : code} value={places} onChange={setPlaces} provinces={local ? provinces : undefined} label={local ? 'Places you’ll visit (optional)' : 'Cities or places you’ll visit'} />}
 
           {local || sameCur ? null : (
             <div className="field">

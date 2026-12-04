@@ -553,3 +553,19 @@ label.btn.is-busy { opacity: .6; }
 .picker-list > div > button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 11px 12px; border: 0; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; border-top: 1px solid var(--line); }
 .picker-list > div > button[aria-selected=true] { background: var(--pine-soft); font-weight: 600; }
 .picker-list > div > .picker-group + button { border-top: 0; }
+
+/* ---------- Trip map ---------- */
+.tripmap .tm-svg { width: 100%; height: auto; display: block; border-radius: 14px; margin-top: 10px; overflow: hidden; }
+.tm-svg .sea { fill: color-mix(in srgb, var(--pine) 7%, var(--surface)); }
+.tm-svg path { fill: color-mix(in srgb, var(--ink) 9%, var(--surface)); stroke: var(--surface); stroke-width: .8; }
+.tm-svg path.on { fill: color-mix(in srgb, var(--mango) 55%, var(--surface)); stroke: color-mix(in srgb, var(--mango) 80%, var(--ink)); stroke-width: 1; }
+.tm-svg path.route { fill: none; stroke: var(--pine); stroke-width: 2.2; stroke-dasharray: 6 5; stroke-linecap: round; stroke-linejoin: round; }
+.tm-svg .prov { font-size: 15px; font-weight: 800; text-anchor: middle; fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; opacity: .8; }
+.tm-svg .pin circle { fill: var(--pine); stroke: #fff; stroke-width: 2.5; }
+.tm-svg .pin text { fill: #fff; font-size: 12px; font-weight: 800; text-anchor: middle; font-family: var(--f-num); }
+.tm-legend { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.tm-legend li { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; background: var(--pine-soft); border-radius: 999px; padding: 3px 10px 3px 3px; }
+.tm-legend b { width: 20px; height: 20px; border-radius: 50%; background: var(--pine); color: #fff; display: grid; place-items: center; font-size: 11px; font-family: var(--f-num); }
+.tm-legend li.miss { opacity: .5; }
+.tm-svg .lead { stroke: var(--pine); stroke-width: 1.2; opacity: .7; }
+.tm-svg .spot { fill: var(--pine); }

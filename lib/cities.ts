@@ -32,3 +32,28 @@ export const CITY_SUGGESTIONS: Record<string, string[]> = {
   NP: ['Kathmandu', 'Pokhara'],
   LK: ['Colombo', 'Kandy', 'Galle', 'Ella'],
 };
+
+// Popular spots by PH province code, offered once the province is on the trip.
+export const PH_SPOTS: Record<string, string[]> = {
+  '500500000': ['Legazpi', 'Mayon', 'Cagsawa', 'Daraga', 'Sumlang Lake', 'Quitinday Hills'],
+  '506200000': ['Sorsogon City', 'Donsol', 'Bulusan', 'Matnog', 'Subic Beach'],
+  '501700000': ['Naga', 'Caramoan', 'CWC', 'Pili'],
+  '501600000': ['Daet', 'Bagasbas', 'Calaguas'],
+  '502000000': ['Virac', 'Puraran', 'Binurong Point'],
+  '504100000': ['Masbate City', 'Ticao'],
+  '600400000': ['Boracay', 'Kalibo', 'Caticlan'],
+  '1606700000': ['Siargao', 'General Luna', 'Cloud 9', 'Sugba Lagoon'],
+  '1401100000': ['Baguio', 'La Trinidad'],
+  '1705300000': ['El Nido', 'Coron', 'Puerto Princesa', 'San Vicente', 'Port Barton'],
+  '402100000': ['Tagaytay', 'Kawit'],
+  '102900000': ['Vigan'], '102800000': ['Laoag', 'Pagudpud', 'Paoay'],
+  '1404400000': ['Sagada', 'Bontoc'], '1402700000': ['Banaue', 'Batad'],
+  '103300000': ['San Juan', 'San Fernando'],
+  '701200000': ['Panglao', 'Tagbilaran', 'Chocolate Hills', 'Anda'],
+  '702200000': ['Cebu City', 'Mactan', 'Moalboal', 'Oslob', 'Bantayan', 'Malapascua'],
+  '1804500000': ['Bacolod', 'Silay', 'Sipalay'], '1804600000': ['Dumaguete', 'Apo Island'],
+  '1102400000': ['Davao City'], '1004300000': ['Cagayan de Oro'],
+  '307700000': ['Baler'], '307100000': ['Subic', 'Olongapo', 'Anawangin'], '305400000': ['Clark', 'Angeles'],
+  '1705200000': ['Puerto Galera'], '401000000': ['Anilao', 'Nasugbu', 'Batangas City'], '105500000': ['Hundred Islands', 'Alaminos'],
+  '200900000': ['Basco', 'Sabtang'], '1001800000': ['Mambajao', 'White Island'], '1806100000': ['Siquijor', 'San Juan'],
+};
