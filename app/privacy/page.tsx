@@ -20,7 +20,7 @@ export default function PrivacyPage() {
       <h2>Where it is stored</h2>
       <p>Data is stored with Supabase (database and sign-in) and the app is hosted on Vercel. A copy of your trips is also kept on your device so the app works offline. Each account can only see its own trips and profile; passport details are never shown to other users.</p>
       <h2>Deleting your data</h2>
-      <p>You can delete any trip inside the app. To delete your account and all its data, contact the app owner using the email on the Google sign-in screen.</p>
+      <p>You can delete any trip inside the app. To delete your account and all its data, go to <b>Profile → Delete my account</b>, or open <Link href="/delete-account">mytrip-ledger.vercel.app/delete-account</Link>. This removes your profile, passport details, the trips you created, and your place on trips others shared with you. If you can&apos;t sign in, contact the app owner using the support email shown on Google&apos;s sign-in screen.</p>
     </section>
   );
 }
