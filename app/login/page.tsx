@@ -123,6 +123,9 @@ export default function LoginPage() {
         )}
         <p className="err" role="alert">{err}</p>
       </section>
+      <p className="hint" style={{ margin: 0 }}>
+        <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a>
+      </p>
     </>
   );
 }
