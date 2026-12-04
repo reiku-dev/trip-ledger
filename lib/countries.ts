@@ -1,7 +1,44 @@
 import { COUNTRIES } from './countries-data';
-import { PH_PROVINCES } from './ph-provinces-data';
+import { PH_PROVINCES as RAW_PROVINCES } from './ph-provinces-data';
 
-export { COUNTRIES, PH_PROVINCES };
+// Friendlier names for the PSGC entries that aren't plain provinces.
+const RENAME: Record<string, string> = {
+  '1303900000': 'Metro Manila: City of Manila',
+  '1307400000': 'Metro Manila: QC, Pasig, Marikina, Mandaluyong, San Juan',
+  '1307500000': 'Metro Manila: Caloocan, Malabon, Navotas, Valenzuela',
+  '1307600000': 'Metro Manila: Makati, Taguig, Pasay, Parañaque, Las Piñas, Muntinlupa, Pateros',
+  '990100000': 'Isabela City (Basilan)',
+  '1999900000': 'BARMM Special Geographic Area',
+};
+const REGION: Record<string, string> = { 'Bangsamoro Autonomous Region In Muslim Mindanao': 'BARMM', 'MIMAROPA Region': 'MIMAROPA' };
+
+/** Popular spots and old names, so searching "Boracay" finds Aklan. */
+const ALIASES: Record<string, string> = {
+  '1303900000': 'ncr metro manila intramuros binondo ermita malate',
+  '1307400000': 'ncr metro manila quezon city qc pasig marikina mandaluyong san juan ortigas cubao',
+  '1307500000': 'ncr metro manila caloocan malabon navotas valenzuela camanava',
+  '1307600000': 'ncr metro manila makati taguig bgc pasay paranaque las pinas muntinlupa pateros alabang moa naia airport',
+  '600400000': 'boracay kalibo caticlan', '1606700000': 'siargao general luna surigao city bucas grande', '1401100000': 'baguio la trinidad',
+  '1705300000': 'el nido coron puerto princesa san vicente port barton balabac', '402100000': 'tagaytay kawit',
+  '102900000': 'vigan', '1404400000': 'mt mt. province sagada bontoc', '1402700000': 'banaue batad rice terraces',
+  '103300000': 'san juan elyu san fernando', '701200000': 'panglao tagbilaran chocolate hills anda', '702200000': 'cebu city mactan lapu-lapu moalboal oslob bantayan malapascua',
+  '603000000': 'iloilo city islas de gigantes', '1804500000': 'bacolod silay sipalay', '1804600000': 'dumaguete apo island',
+  '1102400000': 'davao city', '1004300000': 'cagayan de oro cdo', '907300000': 'zamboanga city pagadian',
+  '500500000': 'legazpi mayon daraga', '506200000': 'donsol bulusan matnog', '501700000': 'naga caramoan cwc pili', '501600000': 'daet bagasbas calaguas',
+  '307700000': 'baler', '307100000': 'subic olongapo anawangin', '305400000': 'clark angeles san fernando', '1705200000': 'puerto galera calapan',
+  '401000000': 'anilao nasugbu batangas city lipa', '803700000': 'tacloban ormoc', '102800000': 'laoag pagudpud paoay', '105500000': 'hundred islands alaminos dagupan',
+  '405800000': 'antipolo', '405600000': 'lucena', '403400000': 'los banos calamba pagsanjan', '301400000': 'malolos', '1108200000': 'compostela valley',
+  '1908700000': 'maguindanao cotabato city', '1908800000': 'maguindanao', '1903600000': 'marawi', '1206300000': 'general santos gensan koronadal lake sebu',
+  '200900000': 'basco ivatan', '201500000': 'tuguegarao palaui sta ana', '203100000': 'ilagan', '1704000000': 'boac', '1705900000': 'sibuyan',
+  '1001800000': 'mambajao', '1806100000': 'larena', '607900000': 'jordan', '1001300000': 'malaybalay dahilayan', '1608500000': 'san jose',
+};
+
+export const PH_PROVINCES = RAW_PROVINCES.map(p => ({ ...p, name: RENAME[p.code] || p.name, region: REGION[p.region] || p.region, alias: ALIASES[p.code] || '' }));
+/** Regions from north to south, for grouping the province list. */
+export const PH_REGIONS = ['National Capital Region', 'Ilocos Region', 'Cordillera Administrative Region', 'Cagayan Valley', 'Central Luzon', 'CALABARZON', 'MIMAROPA', 'Bicol Region',
+  'Western Visayas', 'Negros Island Region', 'Central Visayas', 'Eastern Visayas', 'Zamboanga Peninsula', 'Northern Mindanao', 'Davao Region', 'SOCCSKSARGEN', 'Caraga', 'BARMM'];
+
+export { COUNTRIES };
 export type Country = (typeof COUNTRIES)[number];
 
 const byCode = new Map(COUNTRIES.map(c => [c.code, c]));

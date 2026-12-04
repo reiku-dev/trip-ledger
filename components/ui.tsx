@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { COUNTRIES, POPULAR, PH_PROVINCES, flag, countryByCode } from '@/lib/countries';
+import { COUNTRIES, POPULAR, PH_PROVINCES, PH_REGIONS, flag, countryByCode } from '@/lib/countries';
 
 /* ---------- icons (simple strokes, 24px grid) ---------- */
 const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
@@ -29,7 +29,7 @@ export function CatIcon({ id, color }: { id: string; color: string }) {
 }
 
 /* ---------- bottom sheet ---------- */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ title, onClose, children, tall }: { title: string; onClose: () => void; children: React.ReactNode; tall?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -46,7 +46,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   return (
     <>
       <div className="sheet-backdrop" onClick={onClose} />
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
+      <div className={`sheet${tall ? ' tall' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
         <div className="grab" />
         <div className="sheet-head">
           <h2>{title}</h2>
@@ -81,7 +81,7 @@ export function CountryPicker({ value, onPick, onClose, title = 'Choose a countr
     return [...pop, ...COUNTRIES.filter(c => !POPULAR.includes(c.code))];
   }, [q]);
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose} tall>
       <input type="search" placeholder="Search countries" value={q} onChange={e => setQ(e.target.value)} autoFocus aria-label="Search countries" />
       <div className="picker-list" role="listbox" aria-multiselectable={multi}>
         {list.map((c, i) => (
@@ -103,20 +103,34 @@ export function CountryPicker({ value, onPick, onClose, title = 'Choose a countr
 export function ProvincePicker({ value, onToggle, onClose }: { value: string[]; onToggle: (code: string) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
   const sel = new Set(value);
-  const list = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    return PH_PROVINCES.filter(p => !t || p.name.toLowerCase().includes(t) || p.region.toLowerCase().includes(t));
+  const groups = useMemo(() => {
+    const t = q.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const plain = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const hits = PH_PROVINCES.filter(p => !t || plain(p.name).includes(t) || plain(p.region).includes(t) || p.alias.includes(t));
+    const order = [...PH_REGIONS, ...new Set(PH_PROVINCES.map(p => p.region))];
+    return [...new Set(order)].map(r => ({ r, items: hits.filter(p => p.region === r) })).filter(g => g.items.length);
   }, [q]);
+  const found = groups.reduce((n, g) => n + g.items.length, 0);
   return (
-    <Sheet title="Where in the Philippines?" onClose={onClose}>
-      <input type="search" placeholder="Search province or region (e.g. Bicol)" value={q} onChange={e => setQ(e.target.value)} aria-label="Search provinces" />
+    <Sheet title="Where in the Philippines?" onClose={onClose} tall>
+      <input type="search" placeholder="Search province, region or place (e.g. Boracay)" value={q} onChange={e => setQ(e.target.value)} aria-label="Search provinces" />
       <div className="picker-list" role="listbox" aria-multiselectable="true">
-        {list.map(p => (
-          <button key={p.code} type="button" role="option" aria-selected={sel.has(p.code)} onClick={() => onToggle(p.code)}>
-            <span>{p.name}<br /><span className="hint">{p.region}</span></span>
-            <span className="cc">{sel.has(p.code) ? '✓' : ''}</span>
-          </button>
+        {groups.map(g => (
+          <div key={g.r} role="group" aria-label={g.r}>
+            <div className="picker-group">{g.r}</div>
+            {g.items.map(p => {
+              const t = q.trim().toLowerCase();
+              const why = t && p.alias.includes(t) && !p.name.toLowerCase().includes(t) ? p.alias.split(' ').filter(w => w.includes(t)).slice(0, 2).join(', ') : '';
+              return (
+                <button key={p.code} type="button" role="option" aria-selected={sel.has(p.code)} onClick={() => onToggle(p.code)}>
+                  <span>{p.name}{why && <><br /><span className="hint">Includes {why.replace(/\b\w/g, c => c.toUpperCase())}</span></>}</span>
+                  <span className="cc">{sel.has(p.code) ? '✓' : ''}</span>
+                </button>
+              );
+            })}
+          </div>
         ))}
+        {!found && <p className="empty" style={{ padding: 12 }}>Nothing matches “{q}”.</p>}
       </div>
       <button className="btn block" type="button" onClick={onClose}>Done · {value.length} selected</button>
     </Sheet>
