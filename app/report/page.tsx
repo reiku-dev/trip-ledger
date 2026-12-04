@@ -10,6 +10,8 @@ import {
 import { categoryOf } from '@/lib/categories';
 import { countryName, flag, provinceName } from '@/lib/countries';
 import { MOODS } from '@/components/TripDays';
+import { airlineBy, airportName, flightCode } from '@/lib/flights';
+import { fmtTime, sortFlights } from '@/components/Flights';
 
 const dayLabel = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
 
@@ -83,6 +85,18 @@ function Report() {
           <div><span>Per person (avg)</span><b>{money(T, T.members.length ? total / T.members.length : 0, V)}</b></div>
           <div><span>Expenses</span><b>{T.expenses.length}</b></div>
         </section>
+
+        {T.flights.length > 0 && (<>
+          <h2>Flights</h2>
+          <table><tbody>{sortFlights(T.flights).map(f => (
+            <tr key={f.id}>
+              <td className="nw">{f.date ? fmtD(new Date(f.date + 'T12:00:00').getTime()) : ''}</td>
+              <td><b>{flightCode(airlineBy(f.airline)?.code ?? '', f.number)}</b> {airlineBy(f.airline)?.name ?? f.airline}
+                <small>{[f.from, f.to].map(c => airportName(c) ? `${c} ${airportName(c)}` : c).join(' → ')}</small></td>
+              <td className="nw">{fmtTime(f.dep)}{f.arr && ` – ${fmtTime(f.arr)}${f.nextDay ? ' +1' : ''}`}<small>{[f.terminal && `Terminal ${f.terminal}`, f.ref && `Ref ${f.ref}`].filter(Boolean).join(' · ')}</small></td>
+            </tr>
+          ))}</tbody></table>
+        </>)}
 
         <h2>Per person</h2>
         <table>

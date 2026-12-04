@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { dailySpend, money, newId, todayYmd, type DayNote, type PlanItem, type Trip } from '@/lib/ledger';
 import { Sheet } from './ui';
+import { FlightRow, sortFlights } from './Flights';
 
 export const MOODS: [string, string][] = [['😍', 'Amazing'], ['😄', 'Great'], ['🙂', 'Good'], ['😐', 'Okay'], ['😩', 'Tiring'], ['🤒', 'Rough']];
 const dayLabel = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -62,6 +63,7 @@ export function DaysTab({ T, update, onSettings }: { T: Trip; update: Update; on
               <div><span className="day-n">Day {i + 1}{d === today && <span className="tag">today</span>}</span><h2>{dayLabel(d)}</h2></div>
               <div className="day-r">{j?.mood && <span className="mood" title={MOODS.find(m => m[0] === j.mood)?.[1]}>{j.mood}</span>}<span className="num">{money(T, by[d] / 100, V)}</span></div>
             </div>
+            {sortFlights(T.flights.filter(f => f.date === d)).map(f => <div key={f.id} style={{ marginTop: 10 }}><FlightRow T={T} f={f} compact /></div>)}
             {items.length > 0 && (
               <ul className="plan">
                 {items.map(p => (

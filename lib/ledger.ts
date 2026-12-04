@@ -40,6 +40,11 @@ export interface CheckItem { id: string; text: string; done: boolean }
 export interface Fund { holder: string; target: number; cur: string }
 export interface PlanItem { id: string; day: string; time: string; title: string; place: string; done: boolean }
 export interface DayNote { note: string; mood: string }
+export interface Flight {
+  id: string; airline: string; number: string; from: string; to: string;
+  date: string; dep: string; arr: string; nextDay: boolean; // arrival is the day after
+  terminal: string; gate: string; ref: string; who: string[]; note: string;
+}
 
 export interface Trip {
   id: string;
@@ -68,6 +73,7 @@ export interface Trip {
   fund: Fund | null;
   plan: PlanItem[];
   journal: Record<string, DayNote>; // by YYYY-MM-DD
+  flights: Flight[];
   view: string; // currency for totals: 'PHP' or `cur`
   lastCur: string;
   createdAt: number;
@@ -151,6 +157,13 @@ export function normalize(raw: any): Trip {
     journal: Object.fromEntries(Object.entries(t.journal && typeof t.journal === 'object' ? t.journal : {})
       .filter(([d, v]: [string, any]) => date(d) && v && (String(v.note || '').trim() || v.mood)) // eslint-disable-line @typescript-eslint/no-explicit-any
       .map(([d, v]: [string, any]) => [d, { note: String(v.note || '').slice(0, 2000), mood: String(v.mood || '').slice(0, 8) }])), // eslint-disable-line @typescript-eslint/no-explicit-any
+    flights: (Array.isArray(t.flights) ? t.flights : [])
+      .filter((f: any) => f && (String(f.number || '').trim() || String(f.from || '').trim())) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .map((f: any) => { const s = (v: unknown, n: number) => String(v ?? '').trim().slice(0, n); const tm = (v: unknown) => (/^\d{2}:\d{2}$/.test(String(v)) ? String(v) : ''); return { // eslint-disable-line @typescript-eslint/no-explicit-any
+        id: String(f.id || newId()), airline: s(f.airline, 40), number: s(f.number, 12).toUpperCase(), from: s(f.from, 40), to: s(f.to, 40),
+        date: date(f.date), dep: tm(f.dep), arr: tm(f.arr), nextDay: !!f.nextDay, terminal: s(f.terminal, 20), gate: s(f.gate, 10),
+        ref: s(f.ref, 20).toUpperCase(), who: Array.isArray(f.who) ? f.who.map(String).filter((m: string) => members.includes(m)) : [], note: s(f.note, 200) }; })
+      .slice(0, 30),
     view: t.view === cur ? cur : 'PHP',
     lastCur: t.lastCur === 'PHP' ? 'PHP' : cur,
     createdAt: pos(t.createdAt) ?? Date.now(),

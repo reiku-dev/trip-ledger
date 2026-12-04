@@ -9,6 +9,8 @@ import { passportState } from '@/lib/profile';
 import { Icon } from '@/components/ui';
 import Avatar from '@/components/Avatar';
 import { useSignedUrl } from '@/lib/media';
+import { flightCode, airlineBy } from '@/lib/flights';
+import { fmtTime, sortFlights } from '@/components/Flights';
 
 function TripCard({ T }: { T: Trip }) {
   const { sb } = useApp();
@@ -44,15 +46,19 @@ function Countdown({ list }: { list: Trip[] }) {
   const dayN = Math.round((ymdToMs(today) - ymdToMs(T.startDate)) / 864e5) + 1;
   const done = T.checklist.filter(c => c.done).length;
   const planned = T.plan.filter(p => p.day === today);
+  const fl = sortFlights(T.flights.filter(f => f.date && f.date >= today))[0];
+  const flLine = fl ? ['✈ ' + (flightCode(airlineBy(fl.airline)?.code ?? '', fl.number) || 'Flight'), fl.date === today ? 'today' : '', fl.dep && fmtTime(fl.dep), fl.terminal && `Terminal ${fl.terminal.replace(/^t(erminal)?\s*/i, '')}`].filter(Boolean).join(' · ') : '';
   return (
     <Link href={`/trip?id=${encodeURIComponent(T.id)}`} className={`countdown ${now ? 'now' : ''}`}>
       <span className="cd-flag" aria-hidden="true">{flag(T.countryCode)}</span>
       {now ? (
         <span className="cd-main"><span className="cd-k">Happening now</span><b>Day {dayN} of {total}</b><span>{T.name}</span>
+          {flLine && <small>{flLine}</small>}
           {planned.length > 0 && <small>Today: {planned.slice(0, 2).map(p => p.title).join(', ')}{planned.length > 2 ? ` +${planned.length - 2}` : ''}</small>}</span>
       ) : (
         <span className="cd-main"><span className="cd-k">{T.name}</span>
           <b><span className="cd-n">{days}</span> {days === 1 ? 'day' : 'days'} to {where}!</b>
+          {flLine && <small>{flLine}</small>}
           {T.checklist.length > 0 && <span className="cd-check"><span className="meter"><i style={{ width: `${(done / T.checklist.length) * 100}%` }} /></span><small>{done} of {T.checklist.length} ready</small></span>}
         </span>
       )}

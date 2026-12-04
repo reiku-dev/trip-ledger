@@ -15,6 +15,7 @@ import TripMap from './TripMap';
 import { DaysTab } from './TripDays';
 import { FundCard, FundSetupSheet } from './Fund';
 import { BuddyAdd } from './Buddies';
+import { FlightsCard } from './Flights';
 import { BudgetCard, BudgetSheet, ChecklistCard, Confetti, CoverField, PaySheet, PlacesField, ReceiptField, useCoverUrl } from './TripExtras';
 import type { PayInfo } from '@/lib/ledger';
 
@@ -91,6 +92,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
 
       {tab === 'overview' && (
         <>
+          <FlightsCard T={T} update={update} quiet={isLocal(T)} />
           <BudgetCard T={T} onEdit={() => setSheet('budget')} />
           <FundCard T={T} update={update} onSetup={() => setSheet('fund')} />
           <ChecklistCard T={T} update={update} />
@@ -558,7 +560,7 @@ function SettingsSheet({ T, update, onClose, onBudget, onFund }: { T: Trip; upda
                 if (T.fund?.holder === m) { setMemErr(`${m} holds the common fund. Pick someone else to hold it first.`); return; }
                 if (T.accounts.some(a => a.memberName === m)) { setMemErr(`${m} has joined the trip with an account. Remove their account first.`); return; }
                 if (T.expenses.some(x => x.paid === m || x.split.includes(m)) || T.payments.some(p => p.from === m || p.to === m)) { setMemErr(`${m} is part of an expense or payment. Edit those first.`); return; }
-                update(t => { t.members = t.members.filter(x => x !== m); });
+                update(t => { t.members = t.members.filter(x => x !== m); t.flights.forEach(f => { f.who = f.who.filter(x => x !== m); }); });
               }}>×</button></span>
           ))}
         </div>
@@ -684,6 +686,7 @@ function RenameSheet({ T, name, update, onClose }: { T: Trip; name: string; upda
       t.expenses.forEach(x => { x.paid = r(x.paid); x.split = x.split.map(r); });
       t.payments.forEach(p => { p.from = r(p.from); p.to = r(p.to); });
       if (t.fund) t.fund.holder = r(t.fund.holder);
+      t.flights.forEach(f => { f.who = f.who.map(r); });
       if (t.me === name) t.me = nu;
     });
     toast(`Renamed ${name} to ${nu}.`);
