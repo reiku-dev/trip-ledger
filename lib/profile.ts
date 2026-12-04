@@ -1,6 +1,7 @@
 // The traveler's profile: name, travel documents and places visited outside the app.
 // Saved to the `profiles` table (one row per user, private by RLS) with a copy on the device.
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isTheme, type Mode, type ThemeId } from './themes';
 
 export interface Visa {
   id: string;
@@ -18,6 +19,8 @@ export interface Profile {
   emergency: { name: string; relation: string; phone: string };
   visitedCountries: string[]; // countries visited before using the app
   visitedProvinces: string[]; // PH provinces visited before using the app
+  photo: string; // small JPEG data URL, '' = none
+  appearance: { accent: ThemeId; mode: Mode };
   updatedAt: number;
 }
 
@@ -43,6 +46,11 @@ export function normalizeProfile(raw: any): Profile {
     emergency: { name: s(em.name), relation: s(em.relation), phone: s(em.phone) },
     visitedCountries: arr(p.visitedCountries),
     visitedProvinces: arr(p.visitedProvinces),
+    photo: typeof p.photo === 'string' && p.photo.startsWith('data:image/') && p.photo.length < 300000 ? p.photo : '',
+    appearance: {
+      accent: isTheme(p.appearance?.accent) ? p.appearance.accent : 'pine',
+      mode: ['light', 'dark'].includes(p.appearance?.mode) ? p.appearance.mode : 'system',
+    },
     updatedAt: typeof p.updatedAt === 'number' ? p.updatedAt : 0,
   };
 }

@@ -8,6 +8,25 @@ import { daysUntil, maskNumber, passportState, type Profile, type Visa } from '@
 import { CountryButton, CountryPicker, Sheet } from '@/components/ui';
 import { backupText, peso, tripTotalPHP } from '@/lib/ledger';
 import { abroadCount, countryVisits } from '@/lib/travel';
+import { THEMES, type Mode } from '@/lib/themes';
+import Avatar from '@/components/Avatar';
+
+/** Center-crops a picked image to a 256px JPEG so it fits in the profile. */
+async function toAvatar(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const s = Math.min(img.naturalWidth, img.naturalHeight);
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    c.getContext('2d')!.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, 256, 256);
+    return c.toDataURL('image/jpeg', 0.85);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 const fmt = (d: string) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
 
@@ -34,7 +53,16 @@ export default function ProfilePage() {
     <>
       <header className="hello">
         <div className="foot" style={{ gap: 14 }}>
-          <span className="avatar lg" aria-hidden="true">{(first || user.email || '?').slice(0, 1).toUpperCase()}</span>
+          <label className="avatar-edit" title="Change profile photo">
+            <Avatar size="lg" />
+            <span className="cam" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg></span>
+            <input type="file" accept="image/*" aria-label="Change profile photo" onChange={async e => {
+              const f = e.target.files?.[0]; e.target.value = '';
+              if (!f) return;
+              try { const photo = await toAvatar(f); saveProfile({ ...profile, photo }); toast('Profile photo updated.'); }
+              catch { toast('That image couldn’t be used. Try a JPG or PNG photo.'); }
+            }} />
+          </label>
           <div>
             <h1 style={{ fontSize: 24 }}>{name || 'Your profile'}</h1>
             <p className="hint">{[profile.homeCity, user.email].filter(Boolean).join(' · ')}</p>
@@ -52,6 +80,25 @@ export default function ProfilePage() {
         <div className="stat"><span className="k">Trips</span><span className="v">{trips.length}</span><small>logged</small></div>
         <div className="stat"><span className="k">Total spent</span><span className="v sm">{peso(trips.reduce((s, t) => s + tripTotalPHP(t), 0)).replace(/\.\d\d$/, '')}</span><small>all trips</small></div>
       </div>
+
+      <section className="card">
+        <h2>Appearance</h2>
+        <div className="swatches" role="radiogroup" aria-label="Color theme">
+          {THEMES.map(t => (
+            <button key={t.id} type="button" role="radio" aria-checked={profile.appearance.accent === t.id} className="swatch"
+              onClick={() => set(p => { p.appearance.accent = t.id; })}>
+              <span className="sw" style={{ background: t.a, ['--sw2' as string]: t.b } as React.CSSProperties} />{t.label}
+            </button>
+          ))}
+        </div>
+        <div className="seg" role="radiogroup" aria-label="Light or dark">
+          {([['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']] as [Mode, string][]).map(([m, l]) => (
+            <button key={m} type="button" role="radio" aria-selected={profile.appearance.mode === m} aria-checked={profile.appearance.mode === m}
+              onClick={() => set(p => { p.appearance.mode = m; })}>{l}</button>
+          ))}
+        </div>
+        {profile.photo && <button type="button" className="link" style={{ alignSelf: 'flex-start' }} onClick={() => set(p => { p.photo = ''; })}>Remove profile photo</button>}
+      </section>
 
       <section className="card">
         <div className="between"><h2>About you</h2><button className="btn soft sm" type="button" onClick={() => setSheet('about')}>Edit</button></div>

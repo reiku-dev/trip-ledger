@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { geoEqualEarth, geoMercator, geoPath, type GeoProjection } from 'd3-geo';
+import { geoMercator, geoPath, type GeoProjection } from 'd3-geo';
 import { feature } from 'topojson-client';
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import type { Topology, GeometryCollection } from 'topojson-specification';
@@ -10,7 +10,7 @@ type Kind = 'world' | 'ph';
 type F = Feature<Geometry, { name?: string }> & { id: string };
 
 const SRC: Record<Kind, { url: string; obj: string; w: number; h: number }> = {
-  world: { url: '/maps/world.json', obj: 'countries', w: 960, h: 470 },
+  world: { url: '/maps/world.json', obj: 'countries', w: 960, h: 620 },
   ph: { url: '/maps/ph-provinces.json', obj: 'provinces', w: 600, h: 860 },
 };
 const cache: Partial<Record<Kind, Promise<F[]>>> = {};
@@ -56,9 +56,9 @@ export default function MapView({ kind, fill, selected, onSelect, label, focus =
   const { path, shapes } = useMemo(() => {
     if (!feats) return { path: null, shapes: [] as { f: F; d: string; small: [number, number] | null }[] };
     const fc = { type: 'FeatureCollection', features: feats } as FeatureCollection;
-    const proj: GeoProjection = kind === 'world'
-      ? geoEqualEarth().fitExtent([[4, 4], [w - 4, h - 4]], fc)
-      : geoMercator().fitExtent([[10, 10], [w - 10, h - 10]], fc);
+    // Mercator keeps country shapes true (the projection most map apps use), so zoomed-in places don't look warped.
+    const pad = kind === 'world' ? 4 : 10;
+    const proj: GeoProjection = geoMercator().fitExtent([[pad, pad], [w - pad, h - pad]], fc);
     const p = geoPath(proj);
     return {
       path: p,

@@ -7,6 +7,7 @@ import { createClient, supabaseConfigured } from '@/lib/supabase/client';
 import { TripStore, type StoreSnapshot } from '@/lib/store';
 import { EMPTY_PROFILE, ProfileStore, type Profile, type ProfileSnap } from '@/lib/profile';
 import BottomNav from '@/components/BottomNav';
+import { applyTheme } from '@/lib/themes';
 
 interface AppCtx {
   sb: SupabaseClient | null;
@@ -74,6 +75,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (snap.sync === 'error' && snap.error) toast('Not saved: ' + snap.error);
   }, [snap.sync, snap.error, toast]);
+
+  const { accent, mode } = profileSnap.profile.appearance;
+  useEffect(() => {
+    // Wait for the saved profile before switching, so a signed-in user's theme doesn't flicker.
+    if (profileSnap.loaded || !uid) applyTheme(accent, mode);
+  }, [accent, mode, profileSnap.loaded, uid]);
 
   const saveProfile = useCallback((p: Profile) => pstore?.save(p), [pstore]);
 

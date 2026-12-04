@@ -7,6 +7,7 @@ import { countryName, flag } from '@/lib/countries';
 import { abroadCount, countryVisits } from '@/lib/travel';
 import { passportState } from '@/lib/profile';
 import { Icon } from '@/components/ui';
+import Avatar from '@/components/Avatar';
 
 function TripCard({ T }: { T: Trip }) {
   const local = T.countryCode === 'PH';
@@ -44,7 +45,6 @@ export default function HomePage() {
   const pp = passportState(profile);
   const byYear = new Map<number, Trip[]>();
   for (const T of list) { const y = tripYear(T); byYear.set(y, [...(byYear.get(y) || []), T]); }
-  const initials = (first || user.email || '?').slice(0, 1).toUpperCase();
 
   return (
     <>
@@ -53,7 +53,7 @@ export default function HomePage() {
           <p className="hint">{first ? `Hi, ${first}` : 'Welcome'}</p>
           <h1>My trips</h1>
         </div>
-        <Link className="avatar" href="/profile" aria-label="Profile">{initials}</Link>
+        <Link href="/profile" aria-label="Profile" style={{ textDecoration: 'none' }}><Avatar /></Link>
       </header>
 
       {(pp.state === 'soon' || pp.state === 'expired') && (
