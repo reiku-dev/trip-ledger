@@ -367,9 +367,10 @@ details.more summary::-webkit-details-marker { display: none; }
 .swatch .sw::after { content: ""; position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; background: var(--sw2); }
 
 /* ---------- photos, pay, confetti ---------- */
-.hero.has-cover { background-color: #1b2a22; background-size: cover; background-position: center; color: #fff; min-height: 260px; justify-content: flex-end; }
-.hero.has-cover .hero-stats > div { background: rgba(0, 0, 0, .35); backdrop-filter: blur(6px); }
-.hero.has-cover .meta, .hero.has-cover .name, .hero.has-cover .big { text-shadow: 0 1px 8px rgba(0, 0, 0, .45); }
+.hero.has-cover { padding-top: 0; overflow: hidden; }
+.hero-photo { margin: 0 -18px; position: relative; aspect-ratio: 16 / 9; background: rgba(0, 0, 0, .2); }
+.hero-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hero-photo::after { content: ""; position: absolute; inset: auto 0 0 0; height: 28%; background: linear-gradient(180deg, transparent, var(--pine)); pointer-events: none; }
 .thumb { width: 56px; height: 56px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); padding: 0; cursor: zoom-in; display: inline-block; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cover-preview { width: 100%; aspect-ratio: 16 / 9; max-width: 100%; border-radius: 12px; background-size: cover; background-position: center; border: 1px solid var(--line); }

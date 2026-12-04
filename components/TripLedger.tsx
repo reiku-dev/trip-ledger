@@ -58,7 +58,8 @@ export default function TripLedger({ trip }: { trip: Trip }) {
         <button className="icon-btn" type="button" aria-label="Trip settings" onClick={() => setSheet('settings')}><Icon.gear /></button>
       </header>
 
-      <section className={`hero ${coverUrl ? 'has-cover' : ''}`} style={coverUrl ? { backgroundImage: `linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.7)), url("${coverUrl}")` } : undefined}>
+      <section className={`hero ${coverUrl ? 'has-cover' : ''}`}>
+        {coverUrl && <div className="hero-photo"><img src={coverUrl} alt="" /></div>}
         <div>
           <p className="meta">{flag(T.countryCode)} {place} · {tripDates(T)}{T.accounts.length > 1 ? ` · shared with ${T.accounts.length - 1}` : ''}</p>
           <h1 className="name" style={{ marginTop: 4 }}>{T.name}</h1>
