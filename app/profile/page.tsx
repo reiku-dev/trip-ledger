@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { InstallRow } from '@/components/InstallPrompt';
 import { useApp, useFirstName, useRequireUser } from '../providers';
 import { countryName, flag } from '@/lib/countries';
 import { daysUntil, maskNumber, passportState, type Profile, type Visa } from '@/lib/profile';
@@ -157,6 +158,7 @@ export default function ProfilePage() {
           <button className="btn ghost sm" type="button" onClick={exportAll} disabled={!trips.length}>Copy backup of all trips</button>
         </div>
         <p className="hint">Your trips and profile are private to your account. Passport details are stored in your account so you can see them on any device. <Link href="/privacy">Privacy</Link></p>
+        <InstallRow />
         <Link className="btn ghost block" href="/new?import=1">Import a trip from backup data</Link>
         <button className="btn ghost block" type="button" onClick={signOut}>Sign out</button>
         <Link className="link" href="/delete-account" style={{ color: 'var(--owe)', alignSelf: 'center', fontSize: 13 }}>Delete my account</Link>

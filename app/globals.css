@@ -685,3 +685,16 @@ label.btn.is-busy { opacity: .6; }
 .buddy.on { background: var(--pine-soft); border-color: var(--pine); }
 .buddy.on .ini { background: var(--pine); color: #fff; }
 .buddy:disabled { opacity: .6; }
+
+/* ---------- Install app ---------- */
+.sheet.install { z-index: 61; gap: 12px; }
+.sheet.install + .sheet-backdrop, .sheet-backdrop:has(+ .sheet.install) { z-index: 60; }
+.inst-head { display: flex; align-items: center; gap: 14px; }
+.inst-head img { border-radius: 14px; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+.inst-head h2 { margin: 0; }
+.inst-head .hint { margin: 2px 0 0; }
+.inst-perks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.inst-perks li { padding-left: 28px; position: relative; }
+.inst-perks li::before { content: '✓'; position: absolute; left: 0; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--pine-soft); color: var(--pine); font-weight: 800; font-size: 12px; }
+.inst-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
+.ios-share { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--pine); border-radius: 6px; color: var(--pine); font-size: 13px; }
