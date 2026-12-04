@@ -14,7 +14,7 @@ const SRC: Record<Kind, { url: string; obj: string; w: number; h: number }> = {
   ph: { url: '/maps/ph-provinces.json', obj: 'provinces', w: 600, h: 860 },
 };
 const cache: Partial<Record<Kind, Promise<F[]>>> = {};
-function load(kind: Kind) {
+export function loadMap(kind: Kind) {
   if (!cache[kind]) {
     cache[kind] = fetch(SRC[kind].url).then(r => r.json()).then((t: Topology) => {
       const fc = feature(t, t.objects[SRC[kind].obj] as GeometryCollection) as unknown as FeatureCollection<Geometry, { name?: string }>;
@@ -51,7 +51,7 @@ export default function MapView({ kind, fill, selected, onSelect, label, focus =
   useEffect(() => {
     let alive = true;
     setFeats(null); setFailed(false); setT({ k: 1, x: 0, y: 0 });
-    load(kind).then(f => { if (alive) setFeats(f); }).catch(() => { if (alive) setFailed(true); });
+    loadMap(kind).then(f => { if (alive) setFeats(f); }).catch(() => { if (alive) setFailed(true); });
     return () => { alive = false; };
   }, [kind]);
 

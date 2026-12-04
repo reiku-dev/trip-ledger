@@ -6,6 +6,7 @@ import { useApp } from '@/app/providers';
 import { alt, conv, daysLeft, defaultChecklist, grandTotal, isLocal, money, newId, symOf, type PayInfo, type Trip } from '@/lib/ledger';
 import { compressImage, mediaPath, removeImage, uploadImage, useSignedUrl } from '@/lib/media';
 import { Sheet } from './ui';
+import { CITY_SUGGESTIONS } from '@/lib/cities';
 
 type Update = (fn: (t: Trip) => void) => void;
 
@@ -247,4 +248,32 @@ export function Confetti({ fire }: { fire: number }) {
     return () => cancelAnimationFrame(raf);
   }, [fire]);
   return <canvas ref={ref} className="confetti" aria-hidden="true" />;
+}
+
+/* ---------- Places visited (international trips) ---------- */
+export function PlacesField({ code, value, onChange, label = 'Places visited' }: { code: string; value: string[]; onChange: (v: string[]) => void; label?: string }) {
+  const [txt, setTxt] = useState('');
+  const has = (p: string) => value.some(v => v.toLowerCase() === p.toLowerCase());
+  const add = (raw: string) => {
+    const parts = raw.split(',').map(s => s.trim().replace(/\s+/g, ' ')).filter(Boolean).filter(p => !has(p));
+    if (parts.length) onChange([...value, ...parts].slice(0, 40));
+    setTxt('');
+  };
+  const ideas = (CITY_SUGGESTIONS[code] || []).filter(p => !has(p)).slice(0, 10);
+  return (
+    <div className="field"><span className="label">{label}</span>
+      {value.length > 0 && <div className="chips">
+        {value.map(p => <span className="chip" key={p}>{p}<button type="button" aria-label={`Remove ${p}`} onClick={() => onChange(value.filter(x => x !== p))}>×</button></span>)}
+      </div>}
+      <div className="row" style={{ alignItems: 'stretch' }}>
+        <input type="text" value={txt} placeholder="Add a city or place" aria-label="Add a city or place" enterKeyHint="done" maxLength={60}
+          onChange={e => setTxt(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(txt); } }} />
+        <button type="button" className="btn ghost" style={{ flex: '0 0 auto' }} disabled={!txt.trim()} onClick={() => add(txt)}>Add</button>
+      </div>
+      {ideas.length > 0 && <div className="chips ideas" aria-label="Suggestions">
+        {ideas.map(p => <button type="button" className="pick" key={p} onClick={() => add(p)}>+ {p}</button>)}
+      </div>}
+    </div>
+  );
 }

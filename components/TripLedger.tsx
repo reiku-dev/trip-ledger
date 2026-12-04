@@ -11,7 +11,7 @@ import {
 import { CATEGORIES, categoryOf, guessCategory, type CategoryId } from '@/lib/categories';
 import { countryName, flag, provinceName } from '@/lib/countries';
 import { CatIcon, Icon, ProvincePicker, Sheet } from './ui';
-import { BudgetCard, BudgetSheet, ChecklistCard, Confetti, CoverField, PaySheet, ReceiptField, useCoverUrl } from './TripExtras';
+import { BudgetCard, BudgetSheet, ChecklistCard, Confetti, CoverField, PaySheet, PlacesField, ReceiptField, useCoverUrl } from './TripExtras';
 import type { PayInfo } from '@/lib/ledger';
 
 const SYNC_TEXT: Record<string, string> = { idle: '', saving: 'Saving…', saved: 'Saved', offline: 'Offline · will sync', error: 'Not saved' };
@@ -48,7 +48,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
     if (prevOpen.current > 0 && transfers.length === 0 && T.expenses.length) setFire(Date.now());
     prevOpen.current = transfers.length;
   }, [transfers.length, T.expenses.length]);
-  const place = L ? (T.provinces.length ? T.provinces.map(provinceName).slice(0, 3).join(', ') + (T.provinces.length > 3 ? ` +${T.provinces.length - 3}` : '') : 'Philippines') : countryName(T.countryCode) || T.country;
+  const place = L ? (T.provinces.length ? T.provinces.map(provinceName).slice(0, 3).join(', ') + (T.provinces.length > 3 ? ` +${T.provinces.length - 3}` : '') : 'Philippines') : [countryName(T.countryCode) || T.country, ...T.places.slice(0, 2)].filter(Boolean).join(', ') + (T.places.length > 2 ? ` +${T.places.length - 2}` : '');
 
   return (
     <>
@@ -488,7 +488,8 @@ function SettingsSheet({ T, update, onClose, onBudget }: { T: Trip; update: (fn:
             {T.provinces.map(p => <span className="chip" key={p}>{provinceName(p)}<button type="button" aria-label={`Remove ${provinceName(p)}`} onClick={() => update(t => { t.provinces = t.provinces.filter(x => x !== p); })}>×</button></span>)}
             <button type="button" className="pick" onClick={() => setProvOpen(true)}>+ Add province</button>
           </div></div>
-      ) : (
+      ) : (<>
+        <PlacesField code={T.countryCode} value={T.places} onChange={v => update(t => { t.places = v; })} />
         <div className="field"><label className="label" htmlFor="sRate">Exchange rate</label>
           <div className="ratebox"><span>{symOf(T, T.cur).trim()}1 = ₱</span>
             <input type="number" id="sRate" min="0" step="any" inputMode="decimal" value={rateStr}
@@ -500,7 +501,7 @@ function SettingsSheet({ T, update, onClose, onBudget }: { T: Trip; update: (fn:
               {['PHP', T.cur].map(c => <label key={c}><input type="radio" name="sView" checked={T.view === c} onChange={() => update(t => { t.view = c; })} />{c === 'PHP' ? '₱ Peso' : symOf(T, T.cur).trim()}</label>)}
             </div></div>
         </div>
-      )}
+      </>)}
 
       <div className="field"><span className="label">People</span>
         <div className="chips">

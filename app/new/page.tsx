@@ -7,6 +7,7 @@ import { newId, normalize, parseBackup } from '@/lib/ledger';
 import { FALLBACK_RATES, countryByCode, currencySymbol, provinceName } from '@/lib/countries';
 import { passportState } from '@/lib/profile';
 import { CountryButton, CountryPicker, ProvincePicker } from '@/components/ui';
+import { PlacesField } from '@/components/TripExtras';
 
 type RateInfo = { rate: string; note: string; loading: boolean };
 
@@ -23,6 +24,7 @@ export default function NewTripPage() {
   const [code, setCode] = useState('PH');
   const [picking, setPicking] = useState<'' | 'country' | 'prov'>('');
   const [provinces, setProvinces] = useState<string[]>([]);
+  const [places, setPlaces] = useState<string[]>([]);
   const [name, setName] = useState('');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
@@ -73,7 +75,7 @@ export default function NewTripPage() {
     const country = c?.name || code;
     const where = local && provinces.length ? provinceName(provinces[0]) : country;
     const T = normalize({
-      id: newId(), name: name.trim() || `${where} trip`, country, countryCode: code, provinces: local ? provinces : [],
+      id: newId(), name: name.trim() || `${where} trip`, country, countryCode: code, provinces: local ? provinces : [], places: local ? [] : places,
       startDate: start, endDate: end || start, cur: local ? 'PHP' : cur, sym: local ? '₱' : sym, rate: r,
       members, me: meName, expenses: [], payments: [], view: 'PHP', lastCur: local ? 'PHP' : cur, createdAt: Date.now(), updatedAt: Date.now(),
     });
@@ -117,7 +119,11 @@ export default function NewTripPage() {
               </div>
               <span className="hint">Local trip: everything is in pesos. Provinces color your Philippines map.</span>
             </div>
-          ) : sameCur ? null : (
+          ) : null}
+
+          {!local && code && <PlacesField code={code} value={places} onChange={setPlaces} label="Cities or places you'll visit" />}
+
+          {local || sameCur ? null : (
             <div className="field">
               <label className="label" htmlFor="nRate">Exchange rate</label>
               <div className="ratebox"><span>{sym.trim()}1 = ₱</span>
@@ -162,7 +168,7 @@ export default function NewTripPage() {
         </div>
       )}
 
-      {picking === 'country' && <CountryPicker value={code} onClose={() => setPicking('')} onPick={x => { setCode(x); setPicking(''); }} />}
+      {picking === 'country' && <CountryPicker value={code} onClose={() => setPicking('')} onPick={x => { if (x !== code) setPlaces([]); setCode(x); setPicking(''); }} />}
       {picking === 'prov' && <ProvincePicker value={provinces} onClose={() => setPicking('')} onToggle={p => setProvinces(v => (v.includes(p) ? v.filter(x => x !== p) : [...v, p]))} />}
     </>
   );

@@ -45,6 +45,7 @@ export interface Trip {
   country: string;
   countryCode: string; // ISO alpha-2, '' if unknown
   provinces: string[]; // PSGC codes of PH provinces visited (local trips)
+  places: string[]; // cities or areas visited (international trips)
   startDate: string; // YYYY-MM-DD or ''
   endDate: string;
   cur: string; // trip currency code; 'PHP' = local trip
@@ -93,6 +94,7 @@ export function normalize(raw: any): Trip {
     country,
     countryCode,
     provinces: Array.isArray(t.provinces) ? [...new Set<string>(t.provinces.map(String))] : [],
+    places: Array.isArray(t.places) ? [...new Set<string>(t.places.map((x: unknown) => String(x).trim()).filter(Boolean))].slice(0, 40) : [],
     startDate: date(t.startDate),
     endDate: date(t.endDate),
     cur,
