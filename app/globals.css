@@ -726,3 +726,11 @@ div.fl-main { cursor: default; }
 .al-pick button[aria-pressed=true] { border-color: var(--pine); background: var(--pine-soft); font-weight: 600; }
 .al-pick button .al-badge { border-radius: 50%; }
 .al-pick select { width: auto; flex: 1 1 160px; }
+.fl-leg { display: flex; flex-direction: column; gap: 8px; }
+.fl-leg-h { display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--pine); }
+.fl-leg-h small { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); font-size: 12.5px; }
+.fl-who { display: flex; flex-wrap: wrap; gap: 4px; }
+.fl-who i { font-style: normal; font-size: 12px; font-weight: 600; background: var(--pine-soft); color: var(--pine); border-radius: 999px; padding: 2px 8px; }
+.fl-who i.all { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--muted); }
+.fl-missing { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--mango) 14%, var(--surface)); font-size: 13.5px; }
+.fl-more { font-size: 13px; align-self: flex-start; }

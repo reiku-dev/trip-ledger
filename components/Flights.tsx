@@ -51,8 +51,9 @@ export function FlightRow({ T, f, onOpen, compact }: { T: Trip; f: Flight; onOpe
             {f.date && <span>{fmtDay(f.date)}</span>}
             {f.terminal && <span>Terminal {f.terminal.replace(/^t(erminal)?\s*/i, '')}</span>}
             {f.gate && <span>Gate {f.gate}</span>}
-            {f.who.length > 0 && f.who.length < T.members.length && <span>{f.who.join(', ')}</span>}
+
           </span>}
+          {!compact && <span className="fl-who">{f.who.length && f.who.length < T.members.length ? f.who.map(m => <i key={m}>{m}</i>) : <i className="all">Everyone ({T.members.length})</i>}</span>}
         </span>
       </Wrap>
       {!compact && (f.ref || code) && (
@@ -66,34 +67,66 @@ export function FlightRow({ T, f, onOpen, compact }: { T: Trip; f: Flight; onOpe
   );
 }
 
-/** Flights on the Overview. */
-export function FlightsCard({ T, update, quiet }: { T: Trip; update: Update; quiet?: boolean }) {
-  const [edit, setEdit] = useState<{ f?: Flight; ret?: Flight } | null>(null);
+/** Which leg a flight is: going there or coming home (by date, or by order without dates). */
+function legs(T: Trip) {
   const list = sortFlights(T.flights);
-  if (quiet && !list.length) return (
+  const mid = T.startDate && T.endDate ? (ymdToMs(T.startDate) + ymdToMs(T.endDate)) / 2 : null;
+  const home = list[0]?.from;
+  const isBack = (f: Flight, i: number) => (mid !== null && f.date ? ymdToMs(f.date) > mid : i > 0 && !!home && f.to === home);
+  return { going: list.filter((f, i) => !isBack(f, i)), back: list.filter((f, i) => isBack(f, i)) };
+}
+const onFlight = (T: Trip, fs: Flight[]) => new Set(fs.flatMap(f => (f.who.length ? f.who : T.members)));
+
+/** Flights on the Overview, grouped into going and coming home. */
+export function FlightsCard({ T, update, quiet }: { T: Trip; update: Update; quiet?: boolean }) {
+  const [edit, setEdit] = useState<{ f?: Flight; preset?: Partial<Flight> } | null>(null);
+  const sheet = edit && <FlightSheet T={T} f={edit.f} preset={edit.preset} update={update} onClose={() => setEdit(null)} />;
+  if (quiet && !T.flights.length) return (
     <>
       <button type="button" className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setEdit({})}>✈ Flying? Add your flights</button>
-      {edit && <FlightSheet T={T} f={edit.f} ret={edit.ret} update={update} onClose={() => setEdit(null)} />}
+      {sheet}
     </>
   );
-  const last = list[list.length - 1];
-  const hasReturn = list.length >= 2;
+  const { going, back } = legs(T);
+  const first = going[0] ?? back[0];
+  const retPreset = (src?: Flight): Partial<Flight> => (src ? { airline: src.airline, from: src.to, to: src.from, date: T.endDate || src.date } : { date: T.endDate });
+  const section = (title: string, fs: Flight[], kind: 'going' | 'back') => {
+    if (!fs.length) return null;
+    const on = onFlight(T, fs);
+    const missing = T.members.filter(m => !on.has(m));
+    const src = fs[0];
+    return (
+      <div className="fl-leg">
+        <div className="fl-leg-h"><span>{title}</span>{src.date && <small>{fmtDay(src.date)}</small>}</div>
+        {fs.map(f => <FlightRow key={f.id} T={T} f={f} onOpen={() => setEdit({ f })} />)}
+        {missing.length > 0 ? (
+          <div className="fl-missing">
+            <span>No {kind === 'going' ? 'flight there' : 'flight home'} yet: <b>{missing.join(', ')}</b></span>
+            <button type="button" className="btn soft sm" onClick={() => setEdit({ preset: { airline: src.airline, from: src.from, to: src.to, date: src.date, who: missing } })}>+ Add their flight</button>
+          </div>
+        ) : (
+          <button type="button" className="link fl-more" onClick={() => setEdit({ preset: { airline: src.airline, from: src.from, to: src.to, date: src.date, who: [] } })}>+ Another {kind === 'going' ? 'flight there' : 'flight home'}</button>
+        )}
+      </div>
+    );
+  };
   return (
     <section className="card">
-      <div className="between"><h2>Flights</h2><button type="button" className="btn soft sm" onClick={() => setEdit({})}>+ Add flight</button></div>
-      {list.length ? (
-        <div className="stack" style={{ gap: 10, marginTop: 10 }}>
-          {list.map(f => <FlightRow key={f.id} T={T} f={f} onOpen={() => setEdit({ f })} />)}
-          {!hasReturn && last && <button type="button" className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setEdit({ ret: last })}>+ Add return flight</button>}
+      <div className="between"><h2>Flights</h2><button type="button" className="btn soft sm" onClick={() => setEdit({ preset: going.length && !back.length ? retPreset(going[going.length - 1]) : {} })}>+ Add flight</button></div>
+      {T.flights.length ? (
+        <div className="stack" style={{ gap: 14, marginTop: 10 }}>
+          {section('Going', going, 'going')}
+          {section('Coming home', back, 'back')}
+          {!back.length && first && <button type="button" className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setEdit({ preset: retPreset(going[going.length - 1]) })}>+ Add return flight</button>}
         </div>
-      ) : <p className="hint">Add your flight number, terminal and booking reference so the whole group has them.</p>}
-      {edit && <FlightSheet T={T} f={edit.f} ret={edit.ret} update={update} onClose={() => setEdit(null)} />}
+      ) : <p className="hint">Add your flight number, terminal and booking reference so the whole group has them. If some of you fly separately, add each flight and pick who’s on it.</p>}
+      {sheet}
     </section>
   );
 }
 
-function FlightSheet({ T, f, ret, update, onClose }: { T: Trip; f?: Flight; ret?: Flight; update: Update; onClose: () => void }) {
-  const base = f ?? (ret ? { airline: ret.airline, from: ret.to, to: ret.from, date: T.endDate || '', terminal: '', who: ret.who } : null);
+function FlightSheet({ T, f, preset, update, onClose }: { T: Trip; f?: Flight; preset?: Partial<Flight>; update: Update; onClose: () => void }) {
+  const base: Partial<Flight> | null = f ?? preset ?? null;
   const [airline, setAirline] = useState(base?.airline ?? '');
   const [other, setOther] = useState(!!base?.airline && !airlineBy(base.airline));
   const [number, setNumber] = useState(f?.number ?? '');
@@ -106,7 +139,7 @@ function FlightSheet({ T, f, ret, update, onClose }: { T: Trip; f?: Flight; ret?
   const [terminal, setTerminal] = useState(f?.terminal ?? '');
   const [gate, setGate] = useState(f?.gate ?? '');
   const [ref, setRef] = useState(f?.ref ?? '');
-  const [who, setWho] = useState<string[]>(base?.who?.length ? base.who : T.members);
+  const [who, setWho] = useState<string[]>(f ? (f.who.length ? f.who : T.members) : preset?.who ?? T.members);
   const [note, setNote] = useState(f?.note ?? '');
   const [err, setErr] = useState('');
   const ap = (v: string) => { const t = v.trim(); const m = t.match(/^([A-Za-z]{3})\b/); return m && airportName(m[1]) ? m[1].toUpperCase() : t; };
@@ -127,7 +160,7 @@ function FlightSheet({ T, f, ret, update, onClose }: { T: Trip; f?: Flight; ret?
   }
 
   return (
-    <Sheet title={f ? 'Edit flight' : ret ? 'Return flight' : 'Add flight'} onClose={onClose}>
+    <Sheet title={f ? 'Edit flight' : 'Add flight'} onClose={onClose}>
       <form className="stack" onSubmit={save}>
         <div className="field"><span className="label">Airline</span>
           <div className="al-pick">
