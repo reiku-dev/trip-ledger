@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { conv, fundStats, isLocal, money, newId, symOf, type Trip } from '@/lib/ledger';
+import { conv, needsConfirm, fundStats, isLocal, money, newId, symOf, type Trip } from '@/lib/ledger';
 import { Sheet } from './ui';
 
 type Update = (fn: (t: Trip) => void) => void;
@@ -60,7 +60,7 @@ function FundAddSheet({ T, who, update, onClose }: { T: Trip; who: string; updat
     e.preventDefault();
     const a = Math.round(parseFloat(amt) * 100) / 100;
     if (!(a > 0)) return setErr('Enter an amount greater than 0.');
-    update(t => { t.payments.push({ id: newId(), from, to: fund.holder, amt: a, cur: isLocal(T) ? 'PHP' : cur, at: Date.now(), fund: true }); });
+    update(t => { t.payments.push({ id: newId(), from, to: fund.holder, amt: a, cur: isLocal(T) ? 'PHP' : cur, at: Date.now(), fund: true, pending: needsConfirm(T, fund.holder), ref: '', proof: '' }); });
     onClose();
   }
   return (

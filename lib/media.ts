@@ -135,6 +135,7 @@ export function useSignedUrl(sb: SupabaseClient | null, path: string | undefined
 
 export const mediaPath = {
   receipt: (tripId: string, expenseId: string) => `trips/${tripId}/receipts/${expenseId}-${Date.now().toString(36)}.jpg`,
+  proof: (tripId: string, paymentId: string) => `trips/${tripId}/proofs/${paymentId}-${Date.now().toString(36)}.jpg`,
   cover: (tripId: string) => `trips/${tripId}/cover-${Date.now().toString(36)}.jpg`,
   gcash: (uid: string) => `users/${uid}/gcash-${Date.now().toString(36)}.jpg`,
 };

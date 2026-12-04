@@ -31,8 +31,8 @@ function csvFor(T: Trip) {
   rows.push([], ['Who pays whom'], ['From', 'To', `Amount (${T.view})`]);
   for (const [f, t, n] of settle(T)) rows.push([f, t, c(n)]);
   if (T.payments.length) {
-    rows.push([], ['Payments made'], ['Date', 'From', 'To', 'Amount', 'Currency']);
-    for (const p of T.payments) rows.push([p.at ? ymd(p.at) : '', p.from, p.fund ? 'Common fund' : p.to, p.amt.toFixed(2), p.cur]);
+    rows.push([], ['Payments made'], ['Date', 'From', 'To', 'Amount', 'Currency', 'Status', 'Reference']);
+    for (const p of T.payments) rows.push([p.at ? ymd(p.at) : '', p.from, p.fund ? 'Common fund' : p.to, p.amt.toFixed(2), p.cur, p.pending ? 'Not confirmed yet' : 'Confirmed', p.ref]);
   }
   return '﻿' + rows.map(r => r.map(q).join(',')).join('\r\n');
 }
@@ -134,7 +134,7 @@ function Report() {
         {T.payments.length > 0 && (<>
           <h2>Payments made</h2>
           <table><tbody>{T.payments.map(p => (
-            <tr key={p.id}><td className="nw">{p.at ? fmtD(p.at) : ''}</td><td>{p.from} → {p.fund ? 'common fund' : p.to}</td><td className="n">{money(T, p.amt, p.cur)}</td></tr>
+            <tr key={p.id}><td className="nw">{p.at ? fmtD(p.at) : ''}</td><td>{p.from} → {p.fund ? 'common fund' : p.to}{p.pending && ' (not confirmed yet)'}{p.ref && <small>Ref {p.ref}</small>}</td><td className="n">{money(T, p.amt, p.cur)}</td></tr>
           ))}</tbody></table>
         </>)}
 

@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/app/providers';
 import {
-  alt, backupText, balances, categoryTotals, curName, expensesByDay, grandTotal, isLocal, money, myStats, newId, otherCur,
-  settle, summaryText, symOf, todayYmd, tripDates, tripDayList, tripDays, ymd, ymdToMs, type Expense, type Trip,
+  alt, backupText, conv, balances, categoryTotals, curName, expensesByDay, grandTotal, isLocal, money, myStats, newId, otherCur,
+  settle, needsConfirm, toConfirm, summaryText, symOf, todayYmd, tripDates, tripDayList, tripDays, ymd, ymdToMs, type Expense, type Trip,
 } from '@/lib/ledger';
 import { CATEGORIES, categoryOf, guessCategory, type CategoryId } from '@/lib/categories';
 import { countryName, flag, provinceName } from '@/lib/countries';
@@ -16,6 +16,7 @@ import { DaysTab } from './TripDays';
 import { FundCard, FundSetupSheet } from './Fund';
 import { BuddyAdd } from './Buddies';
 import { FlightsCard } from './Flights';
+import { ConfirmCard } from './Confirm';
 import { BudgetCard, BudgetSheet, ChecklistCard, Confetti, CoverField, PaySheet, PlacesField, ReceiptField, useCoverUrl } from './TripExtras';
 import type { PayInfo } from '@/lib/ledger';
 
@@ -84,7 +85,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
         <div className="seg tabs5" role="tablist" aria-label="Trip sections">
           {([['overview', 'Overview'], ['days', 'Days'], ['expenses', 'Expenses'], ['settle', 'Settle'], ['me', 'Mine']] as const).map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setTab(k); window.scrollTo({ top: 0 }); }}>
-              {l}{k === 'settle' && transfers.length ? ` (${transfers.length})` : ''}
+              {l}{k === 'settle' && transfers.length ? ` (${transfers.length})` : ''}{k === 'settle' && toConfirm(T).length > 0 && <span className="dot-new" aria-label="payments to confirm" />}
             </button>
           ))}
         </div>
@@ -113,10 +114,11 @@ export default function TripLedger({ trip }: { trip: Trip }) {
       {sheet === 'settings' && <SettingsSheet T={T} update={update} onClose={() => setSheet('')} onBudget={() => setSheet('budget')} onFund={() => setSheet('fund')} />}
       {sheet === 'budget' && <BudgetSheet T={T} update={update} onClose={() => setSheet('')} />}
       {sheet === 'fund' && <FundSetupSheet T={T} update={update} onClose={() => setSheet('')} />}
-      {paying && <PaySheet T={T} {...paying} onClose={() => setPaying(null)} onPaid={() => {
+      {paying && <PaySheet T={T} {...paying} onClose={() => setPaying(null)} onPaid={({ id, ref, proof }) => {
         const { from, to, cents } = paying;
-        update(x => { x.payments.push({ id: newId(), from, to, amt: cents / 100, cur: V, at: Date.now(), fund: false }); });
-        toast(`Recorded: ${from} paid ${to}.`);
+        const pending = needsConfirm(T, to);
+        update(x => { x.payments.push({ id, from, to, amt: cents / 100, cur: V, at: Date.now(), fund: false, pending, ref, proof }); });
+        toast(pending ? `Sent to ${to} to confirm.` : `Recorded: ${from} paid ${to}.`);
       }} />}
       <Confetti fire={fire} />
     </>
@@ -241,8 +243,10 @@ function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip
   const { toast } = useApp();
   const t = settle(T);
   const me = T.me;
+  const pend = T.payments.filter(p => p.pending);
   return (
     <>
+      {pend.length > 0 && <ConfirmCard T={T} list={pend} update={update} />}
       <section className="card">
         <div className="between"><h2>Who pays whom</h2></div>
         <p className="hint">Each person pays only the people they owe.{!isLocal(T) && ` Shown in ${curName(T, V)}.`}</p>
@@ -266,13 +270,17 @@ function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip
                           <span className="who">{f}{f === me && <span className="tag soft">you</span>}</span>
                           <span className="v">{money(T, c / 100, V)}{!isLocal(T) && <small>{alt(T, c / 100, V)}</small>}</span>
                         </div>
-                        <div className={`sg-acts${pay ? '' : ' one'}`}>
+                        {(() => { const pp = T.payments.filter(p => p.pending && p.from === f && p.to === to); return pp.length ? (
+                          <div className="sg-wait">⏳ {money(T, pp.reduce((s2, p) => s2 + conv(T, p.amt, p.cur, V), 0), V)} sent · waiting for {to === me ? 'you' : to} to confirm</div>
+                        ) : null; })()}
+                        {!T.payments.some(p => p.pending && p.from === f && p.to === to) && <div className={`sg-acts${pay ? '' : ' one'}`}>
                           {pay && <button type="button" className="btn mango sm" onClick={() => onPay({ from: f, to, cents: c, pay })}>Pay via GCash</button>}
                           <button type="button" className="btn soft sm" onClick={() => {
-                            update(x => { x.payments.push({ id: newId(), from: f, to, amt: c / 100, cur: V, at: Date.now(), fund: false }); });
-                            toast(`Recorded: ${f} paid ${to}.`);
+                            const pending = needsConfirm(T, to);
+                            update(x => { x.payments.push({ id: newId(), from: f, to, amt: c / 100, cur: V, at: Date.now(), fund: false, pending, ref: '', proof: '' }); });
+                            toast(pending ? `Waiting for ${to} to confirm.` : `Recorded: ${f} paid ${to}.`);
                           }}>✓ Mark paid</button>
-                        </div>
+                        </div>}
                       </div>
                     ))}
                   </div>
@@ -284,10 +292,10 @@ function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip
       <section className="card">
         <div className="between"><h2>Payments made</h2><button type="button" className="btn soft sm" onClick={onRecord}>Record payment</button></div>
         <div className="list">
-          {T.payments.length ? [...T.payments].reverse().map(p => (
+          {T.payments.some(p => !p.pending) ? [...T.payments].filter(p => !p.pending).reverse().map(p => (
             <div className="item" key={p.id}>
               <span className="lead" />
-              <span className="t">{p.from} → {p.fund ? 'common fund' : p.to}{p.fund && <span className="tag soft">fund</span>}</span>
+              <span className="t">{p.from} → {p.fund ? 'common fund' : p.to}{p.fund && <span className="tag soft">fund</span>}{p.ref && <span className="tag soft">ref {p.ref}</span>}</span>
               <span className="s">{p.at ? new Date(p.at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) + ' · ' : ''}
                 <button type="button" className="link" style={{ fontSize: 13 }} onClick={() => update(x => { x.payments = x.payments.filter(y => y.id !== p.id); })}>Undo</button></span>
               <span className="v">{money(T, p.amt, p.cur)}<small>{alt(T, p.amt, p.cur)}</small></span>
@@ -470,7 +478,7 @@ function PaymentSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip) 
     const a = Math.round(parseFloat(amt) * 100) / 100;
     if (from === to) return setErr('Pick two different people.');
     if (!(a > 0)) return setErr('Enter an amount greater than 0.');
-    update(t => { t.payments.push({ id: newId(), from, to, amt: a, cur: isLocal(T) ? 'PHP' : cur, at: Date.now(), fund: false }); });
+    update(t => { t.payments.push({ id: newId(), from, to, amt: a, cur: isLocal(T) ? 'PHP' : cur, at: Date.now(), fund: false, pending: needsConfirm(T, to), ref: '', proof: '' }); });
     onClose();
   }
   return (

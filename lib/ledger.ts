@@ -23,6 +23,9 @@ export interface Payment {
   cur: string;
   at: number | null;
   fund: boolean; // money put into the common fund (`to` is the fund holder)
+  pending: boolean; // sent, but the person paid hasn't confirmed it yet: doesn't count until they do
+  ref: string; // GCash or bank reference number
+  proof: string; // storage path of a screenshot of the transfer
 }
 
 /** An account that can open a shared trip. */
@@ -144,6 +147,9 @@ export function normalize(raw: any): Trip {
         cur: pickCur(p.cur),
         at: pos(p.at),
         fund: !!p.fund,
+        pending: !!p.pending,
+        ref: String(p.ref || '').trim().slice(0, 40),
+        proof: typeof p.proof === 'string' ? p.proof : '',
       })),
     budget: pos(t.budget) ?? 0,
     budgetCur: t.budgetCur === cur ? cur : 'PHP',
@@ -224,6 +230,7 @@ export function balances(T: Trip) {
     for (const p in sh) if (p in b) { b[p] -= sh[p]; owed[p] += sh[p]; }
   }
   for (const p of T.payments) {
+    if (p.pending) continue;
     const c = cents(T, p.amt, p.cur);
     if (p.from in b) { b[p.from] += c; sent[p.from] += c; }
     if (p.to in b) { b[p.to] -= c; recv[p.to] += c; }
@@ -244,7 +251,7 @@ export function settle(T: Trip): Transfer[] {
     const sh = shares(cents(T, e.amt, e.cur), e.split);
     for (const p in sh) add(p, e.paid, sh[p]);
   }
-  for (const p of T.payments) add(p.to, p.from, cents(T, p.amt, p.cur));
+  for (const p of T.payments) if (!p.pending) add(p.to, p.from, cents(T, p.amt, p.cur));
   const out: Transfer[] = [];
   const done = new Set<string>();
   for (const k in d) {
@@ -448,8 +455,14 @@ export function fundStats(T: Trip) {
   if (!T.fund) return null;
   const given: Record<string, number> = Object.fromEntries(T.members.map(m => [m, 0]));
   let collected = 0, spent = 0;
-  for (const p of T.payments) if (p.fund) { const c = cents(T, p.amt, p.cur); collected += c; given[p.from] = (given[p.from] || 0) + c; }
+  for (const p of T.payments) if (p.fund && !p.pending) { const c = cents(T, p.amt, p.cur); collected += c; given[p.from] = (given[p.from] || 0) + c; }
   for (const e of T.expenses) if (e.fromFund) spent += cents(T, e.amt, e.cur);
   const target = T.fund.target ? cents(T, T.fund.target, T.fund.cur) : 0;
   return { collected, spent, left: collected - spent, given, target };
 }
+
+/* ---------- Payment confirmation ---------- */
+/** A payment to someone who has the app needs them to confirm it, unless you are that person. */
+export const needsConfirm = (T: Trip, to: string) => to !== T.me && T.accounts.some(a => a.memberName === to && !!a.userId);
+/** Payments others say they sent you, waiting for you to confirm. */
+export const toConfirm = (T: Trip) => T.payments.filter(p => p.pending && p.to === T.me);

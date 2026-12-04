@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useApp, useFirstName, useRequireUser } from './providers';
-import { peso, todayYmd, tripDates, tripStatus, tripTotalPHP, tripYear, ymdToMs, type Trip } from '@/lib/ledger';
+import { peso, toConfirm, todayYmd, tripDates, tripStatus, tripTotalPHP, tripYear, ymdToMs, type Trip } from '@/lib/ledger';
 import { countryName, flag } from '@/lib/countries';
 import { abroadCount, countryVisits } from '@/lib/travel';
 import { passportState } from '@/lib/profile';
@@ -25,7 +25,7 @@ function TripCard({ T }: { T: Trip }) {
         {cover ? <span className="mini-flag">{f}</span> : f || T.cur}</span>
       <span className="tc-main">
         {(st === 'ongoing' || st === 'upcoming') && <span className={`status ${st}`}>{st === 'ongoing' ? 'Happening now' : 'Upcoming'}</span>}
-        <span className="tc-name">{T.name}{T.accounts.length > 1 && <span className="tag soft">shared</span>}</span>
+        <span className="tc-name">{T.name}{T.accounts.length > 1 && <span className="tag soft">shared</span>}{toConfirm(T).length > 0 && <span className="tag">{toConfirm(T).length} to confirm</span>}</span>
         <span className="tc-meta">{[where, tripDates(T)].filter(Boolean).join(' · ')}</span>
       </span>
       <span className="tc-amt">{peso(tripTotalPHP(T))}<small>{T.members.length} people</small></span>

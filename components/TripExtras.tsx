@@ -3,7 +3,7 @@
 // Trip screen extras: budget, before-you-go checklist, receipts, GCash pay sheet, cover photo, confetti.
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/app/providers';
-import { alt, conv, daysLeft, defaultChecklist, grandTotal, isLocal, money, newId, symOf, type PayInfo, type Trip } from '@/lib/ledger';
+import { alt, conv, daysLeft, defaultChecklist, grandTotal, isLocal, money, needsConfirm, newId, symOf, type PayInfo, type Trip } from '@/lib/ledger';
 import { compressImage, mediaPath, removeImage, uploadImage, useSignedUrl } from '@/lib/media';
 import { Sheet } from './ui';
 import { CITY_SUGGESTIONS, PH_SPOTS } from '@/lib/cities';
@@ -197,13 +197,46 @@ export function CoverField({ T, update }: { T: Trip; update: Update }) {
 
 /* ---------- GCash pay sheet ---------- */
 export function PaySheet({ T, from, to, cents, pay, onPaid, onClose }: {
-  T: Trip; from: string; to: string; cents: number; pay: PayInfo; onPaid: () => void; onClose: () => void;
+  T: Trip; from: string; to: string; cents: number; pay: PayInfo; onPaid: (p: { id: string; ref: string; proof: string }) => void; onClose: () => void;
 }) {
-  const { sb, toast } = useApp();
+  const { sb, snap, toast } = useApp();
   const qr = useSignedUrl(sb, pay.qr);
   const V = T.view;
   const pesos = conv(T, cents / 100, V, 'PHP');
+  const confirm = needsConfirm(T, to);
+  const [step, setStep] = useState<'pay' | 'proof'>('pay');
+  const [id] = useState(() => newId());
+  const [ref, setRef] = useState('');
+  const [proof, setProof] = useState('');
+  const proofUrl = useSignedUrl(sb, proof);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
   const copy = async (text: string, what: string) => { try { await navigator.clipboard.writeText(text); toast(`${what} copied.`); } catch { toast(text); } };
+  async function pick(f: File) {
+    if (!sb) return;
+    setBusy(true); setErr('');
+    try { setProof(await uploadImage(sb, mediaPath.proof(T.id, id), await compressImage(f, { maxW: 1200, maxH: 2000, quality: 0.8 }))); }
+    catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  }
+  if (step === 'proof') return (
+    <Sheet title={confirm ? `Send to ${to} to confirm` : 'Mark as paid'} onClose={onClose}>
+      <p>{from} paid <b className="num">{money(T, pesos, 'PHP')}</b> to {to}.{confirm && ` ${to} will check their GCash and confirm. Until then it shows as pending.`}</p>
+      <div className="field"><label className="label" htmlFor="pRef">GCash reference no. (optional)</label>
+        <input id="pRef" type="text" inputMode="numeric" placeholder="e.g. 9012 345 678901" value={ref} maxLength={40} onChange={e => setRef(e.target.value)} /></div>
+      {snap.media && (
+        <div className="field"><span className="label">Screenshot of the receipt (optional)</span>
+          <div className="foot">
+            {proof && (proofUrl ? <img className="thumb" src={proofUrl} alt="Proof of payment" /> : <span className="thumb" />)}
+            <PhotoPicker label={proof ? 'Replace' : 'Add screenshot'} onFile={pick} busy={busy} />
+          </div>
+          <p className="err" role="alert">{err}</p></div>
+      )}
+      <button type="button" className="btn mango block" disabled={busy} onClick={() => { onPaid({ id, ref: ref.trim(), proof }); onClose(); }}>
+        {confirm ? `Send to ${to} to confirm` : 'Mark as paid'}</button>
+      <button type="button" className="btn ghost block" onClick={() => setStep('pay')}>Back</button>
+    </Sheet>
+  );
   return (
     <Sheet title={`Pay ${to}`} onClose={onClose}>
       <div className="paycard">
@@ -218,7 +251,7 @@ export function PaySheet({ T, from, to, cents, pay, onPaid, onClose }: {
         <button type="button" className="btn ghost sm" onClick={() => copy(pesos.toFixed(2), 'Amount')}>Copy amount</button>
       </div>
       <p className="hint">Open GCash → Send or Scan QR. GCash sends in pesos, so use the peso amount. After paying, tap the button below.</p>
-      <button type="button" className="btn mango block" onClick={() => { onPaid(); onClose(); }}>I&apos;ve paid, mark as paid</button>
+      <button type="button" className="btn mango block" onClick={() => setStep('proof')}>I&apos;ve paid</button>
     </Sheet>
   );
 }
