@@ -44,6 +44,9 @@ export interface Flight {
   id: string; airline: string; number: string; from: string; to: string;
   date: string; dep: string; arr: string; nextDay: boolean; // arrival is the day after
   terminal: string; gate: string; ref: string; who: string[]; note: string;
+  /** What actually happened, filled in after the flight. */
+  status: '' | 'ontime' | 'delayed' | 'diverted' | 'cancelled';
+  actDep: string; actArr: string; landedAt: string;
 }
 
 export interface Trip {
@@ -162,7 +165,8 @@ export function normalize(raw: any): Trip {
       .map((f: any) => { const s = (v: unknown, n: number) => String(v ?? '').trim().slice(0, n); const tm = (v: unknown) => (/^\d{2}:\d{2}$/.test(String(v)) ? String(v) : ''); return { // eslint-disable-line @typescript-eslint/no-explicit-any
         id: String(f.id || newId()), airline: s(f.airline, 40), number: s(f.number, 12).toUpperCase(), from: s(f.from, 40), to: s(f.to, 40),
         date: date(f.date), dep: tm(f.dep), arr: tm(f.arr), nextDay: !!f.nextDay, terminal: s(f.terminal, 20), gate: s(f.gate, 10),
-        ref: s(f.ref, 20).toUpperCase(), who: Array.isArray(f.who) ? f.who.map(String).filter((m: string) => members.includes(m)) : [], note: s(f.note, 200) }; })
+        ref: s(f.ref, 20).toUpperCase(), who: Array.isArray(f.who) ? f.who.map(String).filter((m: string) => members.includes(m)) : [], note: s(f.note, 200),
+        status: ['ontime', 'delayed', 'diverted', 'cancelled'].includes(f.status) ? f.status : '', actDep: tm(f.actDep), actArr: tm(f.actArr), landedAt: s(f.landedAt, 40) }; })
       .slice(0, 30),
     view: t.view === cur ? cur : 'PHP',
     lastCur: t.lastCur === 'PHP' ? 'PHP' : cur,

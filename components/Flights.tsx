@@ -8,6 +8,8 @@ import { Sheet } from './ui';
 
 type Update = (fn: (t: Trip) => void) => void;
 
+const STATUS: Record<string, string> = { ontime: 'On time', delayed: 'Delayed', diverted: 'Diverted', cancelled: 'Cancelled' };
+
 export const fmtTime = (t: string) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 const fmtDay = (d: string) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' }) : '');
 export const sortFlights = (fs: Flight[]) => [...fs].sort((a, b) => (a.date || '9').localeCompare(b.date || '9') || (a.dep || '99').localeCompare(b.dep || '99'));
@@ -34,18 +36,24 @@ export function FlightRow({ T, f, onOpen, compact }: { T: Trip; f: Flight; onOpe
   const { toast } = useApp();
   const a = airlineBy(f.airline);
   const code = flightCode(a?.code ?? '', f.number);
-  const soon = departsIn(f);
+  const soon = f.status ? '' : departsIn(f);
+  const st = STATUS[f.status];
+  const div = f.status === 'diverted' && f.landedAt;
+  const past = f.date ? ymdToMs(f.date) < ymdToMs(todayYmd()) - 2 * 864e5 : false;
   const Wrap = onOpen ? 'button' : 'div';
   return (
     <div className={`flight${compact ? ' compact' : ''}`}>
       <Wrap type={onOpen ? 'button' : undefined} className="fl-main" onClick={onOpen}>
         <AirlineBadge f={f} size={compact ? 32 : 40} />
         <span className="fl-body">
-          <span className="fl-top"><b>{code || 'Flight'}</b><span className="fl-al">{a?.name ?? f.airline}</span>{soon && !compact && <span className="tag">{soon}</span>}</span>
+          <span className="fl-top"><b>{code || 'Flight'}</b><span className="fl-al">{a?.name ?? f.airline}</span>{soon && !compact && <span className="tag">{soon}</span>}{st && <span className={`fl-st ${f.status}`}>{div ? `Diverted to ${place(f.landedAt)}` : st}</span>}</span>
           <span className="fl-route">
-            <span><b>{place(f.from) || '—'}</b>{f.dep && <small>{fmtTime(f.dep)}</small>}</span>
+            <span><b>{place(f.from) || '—'}</b>{(f.dep || f.actDep) && <small>{f.actDep && f.actDep !== f.dep ? <><s>{f.dep && fmtTime(f.dep)}</s> {fmtTime(f.actDep)}</> : fmtTime(f.dep)}</small>}</span>
             <span className="fl-line" aria-hidden="true"><i>✈</i></span>
-            <span className="r"><b>{place(f.to) || '—'}</b>{f.arr && <small>{fmtTime(f.arr)}{f.nextDay ? ' +1' : ''}</small>}</span>
+            <span className="r">
+              {div ? <><s className="was">{place(f.to)}</s><b className="div">{place(f.landedAt)}</b></> : <b className={f.status === 'cancelled' ? 'cx' : ''}>{place(f.to) || '—'}</b>}
+              {(f.actArr || f.arr) && <small>{f.actArr && f.actArr !== f.arr ? <><s>{f.arr && fmtTime(f.arr)}</s> {fmtTime(f.actArr)}</> : fmtTime(f.arr)}{f.nextDay ? ' +1' : ''}</small>}
+            </span>
           </span>
           {!compact && <span className="fl-meta">
             {f.date && <span>{fmtDay(f.date)}</span>}
@@ -59,7 +67,7 @@ export function FlightRow({ T, f, onOpen, compact }: { T: Trip; f: Flight; onOpe
       {!compact && (f.ref || code) && (
         <span className="fl-acts">
           {f.ref && <button type="button" className="link" onClick={() => { navigator.clipboard?.writeText(f.ref).then(() => toast('Booking reference copied.')).catch(() => {}); }}>Booking {f.ref} · copy</button>}
-          {code && f.number && <a className="link" href={`https://www.google.com/search?q=${encodeURIComponent(code.replace(' ', '') + ' flight status')}`} target="_blank" rel="noreferrer">Flight status</a>}
+          {code && f.number && !past && <a className="link" href={`https://www.google.com/search?q=${encodeURIComponent(code.replace(' ', '') + ' flight status')}`} target="_blank" rel="noreferrer">Flight status</a>}
         </span>
       )}
       {!compact && f.note && <p className="hint" style={{ margin: '6px 0 0' }}>{f.note}</p>}
@@ -141,6 +149,11 @@ function FlightSheet({ T, f, preset, update, onClose }: { T: Trip; f?: Flight; p
   const [ref, setRef] = useState(f?.ref ?? '');
   const [who, setWho] = useState<string[]>(f ? (f.who.length ? f.who : T.members) : preset?.who ?? T.members);
   const [note, setNote] = useState(f?.note ?? '');
+  const [status, setStatus] = useState<Flight['status']>(f?.status ?? '');
+  const [actDep, setActDep] = useState(f?.actDep ?? '');
+  const [actArr, setActArr] = useState(f?.actArr ?? '');
+  const [landedAt, setLandedAt] = useState(f?.landedAt ?? '');
+  const flown = !!date && ymdToMs(date) <= ymdToMs(todayYmd()) + 864e5;
   const [err, setErr] = useState('');
   const ap = (v: string) => { const t = v.trim(); const m = t.match(/^([A-Za-z]{3})\b/); return m && airportName(m[1]) ? m[1].toUpperCase() : t; };
 
@@ -151,6 +164,7 @@ function FlightSheet({ T, f, preset, update, onClose }: { T: Trip; f?: Flight; p
     const v: Omit<Flight, 'id'> = {
       airline: airline.trim(), number: number.trim().toUpperCase().replace(/\s+/g, ''), from: ap(from), to: ap(to), date, dep, arr, nextDay,
       terminal: terminal.trim(), gate: gate.trim(), ref: ref.trim().toUpperCase(), who: who.length === T.members.length ? [] : T.members.filter(m => who.includes(m)), note: note.trim(),
+      status, actDep: status === 'delayed' || status === 'diverted' ? actDep : '', actArr: status === 'delayed' || status === 'diverted' ? actArr : '', landedAt: status === 'diverted' ? ap(landedAt) : '',
     };
     update(t => {
       if (f) { const x = t.flights.find(y => y.id === f.id); if (x) Object.assign(x, v); }
@@ -209,6 +223,27 @@ function FlightSheet({ T, f, preset, update, onClose }: { T: Trip; f?: Flight; p
           </div></div>
         <div className="field"><label className="label" htmlFor="flNote">Notes</label>
           <input id="flNote" type="text" placeholder="e.g. 20kg baggage, seat 14A" value={note} maxLength={200} onChange={e => setNote(e.target.value)} /></div>
+        {(flown || status) && (
+          <div className="field fl-what"><span className="label">What actually happened</span>
+            <div className="chips">
+              {([['', 'Not yet'], ['ontime', 'On time'], ['delayed', 'Delayed'], ['diverted', 'Diverted'], ['cancelled', 'Cancelled']] as const).map(([k, l]) => (
+                <button key={k} type="button" className="pick" aria-pressed={status === k} onClick={() => setStatus(k)}>{l}</button>
+              ))}
+            </div>
+            {status === 'diverted' && (
+              <div className="field"><label className="label" htmlFor="flLanded">Landed at instead</label>
+                <input id="flLanded" type="text" list="airports" autoCapitalize="characters" placeholder="e.g. CRK" value={landedAt} onChange={e => setLandedAt(e.target.value)} onBlur={() => setLandedAt(ap(landedAt))} />
+                {airportName(landedAt) && <span className="hint">{airportName(landedAt)}</span>}</div>
+            )}
+            {(status === 'delayed' || status === 'diverted') && (
+              <div className="row">
+                <div className="field" style={{ flex: 1 }}><label className="label" htmlFor="flAD">Actually left</label><input id="flAD" type="time" value={actDep} onChange={e => setActDep(e.target.value)} /></div>
+                <div className="field" style={{ flex: 1 }}><label className="label" htmlFor="flAA">Actually landed</label><input id="flAA" type="time" value={actArr} onChange={e => setActArr(e.target.value)} /></div>
+              </div>
+            )}
+            {status && <span className="hint">Write what happened in Notes, e.g. “NAIA closed, landed in Clark, bus to Manila”.</span>}
+          </div>
+        )}
         <p className="err" role="alert">{err}</p>
         <button className="btn block" type="submit">{f ? 'Save flight' : 'Add flight'}</button>
         {f && <button type="button" className="btn ghost block danger" onClick={() => { update(t => { t.flights = t.flights.filter(x => x.id !== f.id); }); onClose(); }}>Remove flight</button>}

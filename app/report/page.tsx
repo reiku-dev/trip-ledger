@@ -93,7 +93,7 @@ function Report() {
               <td className="nw">{f.date ? fmtD(new Date(f.date + 'T12:00:00').getTime()) : ''}</td>
               <td><b>{flightCode(airlineBy(f.airline)?.code ?? '', f.number)}</b> {airlineBy(f.airline)?.name ?? f.airline}
                 <small>{[f.from, f.to].map(c => airportName(c) ? `${c} ${airportName(c)}` : c).join(' → ')}</small></td>
-              <td className="nw">{fmtTime(f.dep)}{f.arr && ` – ${fmtTime(f.arr)}${f.nextDay ? ' +1' : ''}`}<small>{[f.terminal && `Terminal ${f.terminal}`, f.ref && `Ref ${f.ref}`].filter(Boolean).join(' · ')}</small></td>
+              <td className="nw">{fmtTime(f.dep)}{f.arr && ` – ${fmtTime(f.arr)}${f.nextDay ? ' +1' : ''}`}<small>{[f.terminal && `Terminal ${f.terminal}`, f.ref && `Ref ${f.ref}`, f.status === 'diverted' ? `Diverted to ${f.landedAt}` : f.status === 'delayed' ? `Delayed${f.actDep ? `, left ${fmtTime(f.actDep)}` : ''}` : f.status === 'cancelled' ? 'Cancelled' : ''].filter(Boolean).join(' · ')}</small>{f.note && <small>{f.note}</small>}</td>
             </tr>
           ))}</tbody></table>
         </>)}
