@@ -17,6 +17,7 @@ import { FundCard, FundSetupSheet } from './Fund';
 import { BuddyAdd } from './Buddies';
 import { FlightsCard } from './Flights';
 import { ConfirmCard } from './Confirm';
+import { ping } from '@/lib/push';
 import { BudgetCard, BudgetSheet, ChecklistCard, Confetti, CoverField, PaySheet, PlacesField, ReceiptField, useCoverUrl } from './TripExtras';
 import type { PayInfo } from '@/lib/ledger';
 
@@ -24,7 +25,7 @@ const SYNC_TEXT: Record<string, string> = { idle: '', saving: 'Saving…', saved
 type Tab = 'overview' | 'days' | 'expenses' | 'settle' | 'me';
 
 export default function TripLedger({ trip }: { trip: Trip }) {
-  const { store, snap, toast } = useApp();
+  const { store, snap, toast, sb } = useApp();
   const T = trip;
   const L = isLocal(T);
   const V = T.view;
@@ -122,6 +123,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
         const { from, to, cents } = paying;
         const pending = needsConfirm(T, to);
         update(x => { x.payments.push({ id, from, to, amt: cents / 100, cur: V, at: Date.now(), fund: false, pending, ref, proof }); });
+        if (pending) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'payment-pending', tripId: T.id, itemId: id });
         toast(pending ? `Sent to ${to} to confirm.` : `Recorded: ${from} paid ${to}.`);
       }} />}
       <Confetti fire={fire} />
@@ -244,7 +246,7 @@ function ExpenseRow({ T, e, onOpen }: { T: Trip; e: Expense; onOpen: (id: string
 /* ---------- Settle up ---------- */
 function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip) => void) => void; onRecord: () => void; onPay: (p: { from: string; to: string; cents: number; pay: PayInfo }) => void }) {
   const V = T.view;
-  const { toast } = useApp();
+  const { toast, sb, store } = useApp();
   const t = settle(T);
   const me = T.me;
   const pend = T.payments.filter(p => p.pending);
@@ -280,8 +282,9 @@ function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip
                         {!T.payments.some(p => p.pending && p.from === f && p.to === to) && <div className={`sg-acts${pay ? '' : ' one'}`}>
                           {pay && <button type="button" className="btn mango sm" onClick={() => onPay({ from: f, to, cents: c, pay })}>Pay via GCash</button>}
                           <button type="button" className="btn soft sm" onClick={() => {
-                            const pending = needsConfirm(T, to);
-                            update(x => { x.payments.push({ id: newId(), from: f, to, amt: c / 100, cur: V, at: Date.now(), fund: false, pending, ref: '', proof: '' }); });
+                            const pending = needsConfirm(T, to), pid = newId();
+                            update(x => { x.payments.push({ id: pid, from: f, to, amt: c / 100, cur: V, at: Date.now(), fund: false, pending, ref: '', proof: '' }); });
+                            if (pending) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'payment-pending', tripId: T.id, itemId: pid });
                             toast(pending ? `Waiting for ${to} to confirm.` : `Recorded: ${f} paid ${to}.`);
                           }}>✓ Mark paid</button>
                         </div>}
@@ -359,6 +362,7 @@ function Mine({ T, me, update }: { T: Trip; me: string; update: (fn: (t: Trip) =
 /* ---------- Add / edit expense ---------- */
 function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: string | null; update: (fn: (t: Trip) => void) => void; onClose: () => void; toast: (m: string) => void }) {
   const L = isLocal(T);
+  const { sb, store } = useApp();
   const x = editId ? T.expenses.find(e => e.id === editId) : undefined;
   const [desc, setDesc] = useState(x?.desc ?? '');
   const [amt, setAmt] = useState(x ? String(x.amt) : '');
@@ -397,6 +401,7 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
       else t.expenses.push({ id: expId, desc: d, amt: amount, cur: c, paid: payer, split: ordered, at, category: cat, receipt, fromFund: ff });
       t.lastCur = c;
     });
+    if (!x && T.accounts.length > 1) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'expense', tripId: T.id, itemId: expId });
     toast(x ? 'Expense updated.' : 'Expense added.');
     onClose();
   }
@@ -472,6 +477,7 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
 
 /* ---------- Record payment ---------- */
 function PaymentSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip) => void) => void; onClose: () => void }) {
+  const { sb, store } = useApp();
   const [from, setFrom] = useState(T.members[0] || '');
   const [to, setTo] = useState(T.members[1] || '');
   const [amt, setAmt] = useState('');
@@ -482,7 +488,9 @@ function PaymentSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip) 
     const a = Math.round(parseFloat(amt) * 100) / 100;
     if (from === to) return setErr('Pick two different people.');
     if (!(a > 0)) return setErr('Enter an amount greater than 0.');
-    update(t => { t.payments.push({ id: newId(), from, to, amt: a, cur: isLocal(T) ? 'PHP' : cur, at: Date.now(), fund: false, pending: needsConfirm(T, to), ref: '', proof: '' }); });
+    const pid = newId(), pending = needsConfirm(T, to);
+    update(t => { t.payments.push({ id: pid, from, to, amt: a, cur: isLocal(T) ? 'PHP' : cur, at: Date.now(), fund: false, pending, ref: '', proof: '' }); });
+    if (pending) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'payment-pending', tripId: T.id, itemId: pid });
     onClose();
   }
   return (

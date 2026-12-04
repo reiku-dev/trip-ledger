@@ -9,13 +9,14 @@ import { passportState } from '@/lib/profile';
 import { CountryButton, CountryPicker, ProvincePicker } from '@/components/ui';
 import { PlacesField } from '@/components/TripExtras';
 import { BuddyPicker, nameFor } from '@/components/Buddies';
+import { ping } from '@/lib/push';
 import type { Buddy } from '@/lib/store';
 
 type RateInfo = { rate: string; note: string; loading: boolean };
 
 export default function NewTripPage() {
   const user = useRequireUser();
-  const { snap, store, profile, toast } = useApp();
+  const { snap, store, profile, toast, sb } = useApp();
   const firstName = useFirstName();
   const router = useRouter();
   const [mode, setMode] = useState<'new' | 'join' | 'import'>('new');
@@ -103,7 +104,7 @@ export default function NewTripPage() {
     });
     store.save(T);
     if (adds.length) {
-      Promise.allSettled(adds.map(a => store.addBuddy(T.id, a.b.userId, a.n))).then(rs => {
+      Promise.allSettled(adds.map(a => store.addBuddy(T.id, a.b.userId, a.n).then(() => ping(sb, undefined, { event: 'buddy-added', tripId: T.id, userId: a.b.userId })))).then(rs => {
         const bad = rs.map((r, i) => (r.status === 'rejected' ? adds[i].n : '')).filter(Boolean);
         toast(bad.length ? `Couldn’t add ${bad.join(', ')} yet. Add them from Trip settings when you’re online.` : `${adds.map(a => a.n).join(', ')} can see this trip now.`);
       });

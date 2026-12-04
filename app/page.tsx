@@ -9,6 +9,7 @@ import { passportState } from '@/lib/profile';
 import { Icon } from '@/components/ui';
 import Avatar from '@/components/Avatar';
 import { NewBadgeToast } from '@/components/Badges';
+import { NotifyNudge } from '@/components/Notify';
 import { useSignedUrl } from '@/lib/media';
 import { flightCode, airlineBy } from '@/lib/flights';
 import { fmtTime, sortFlights } from '@/components/Flights';
@@ -106,6 +107,7 @@ export default function HomePage() {
       )}
 
       <NewBadgeToast />
+      <NotifyNudge />
       <Countdown list={list} />
 
       <div className="stats">

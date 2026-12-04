@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { InstallRow } from '@/components/InstallPrompt';
 import { BadgesCard } from '@/components/Badges';
+import { NotifyCard } from '@/components/Notify';
 import { useApp, useFirstName, useRequireUser } from '../providers';
 import { countryName, flag } from '@/lib/countries';
 import { daysUntil, maskNumber, passportState, type Profile, type Visa } from '@/lib/profile';
@@ -87,6 +88,7 @@ export default function ProfilePage() {
       </div>
 
       <BadgesCard />
+      <NotifyCard />
 
       <section className="card">
         <div className="between"><h2>About you</h2><button className="btn soft sm" type="button" onClick={() => setSheet('about')}>Edit</button></div>

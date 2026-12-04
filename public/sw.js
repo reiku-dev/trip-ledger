@@ -1,6 +1,6 @@
 // Offline support for the installed app. Trip data itself is cached by the app
 // (localStorage) and syncs to Supabase when the phone is back online.
-const CACHE = 'tripledger-v6';
+const CACHE = 'tripledger-v7';
 const PAGES = ['/', '/new', '/trip', '/map', '/profile', '/wrapped', '/report', '/recap', '/login', '/maps/world.json', '/maps/ph-provinces.json'];
 
 self.addEventListener('install', e => {
@@ -38,4 +38,21 @@ self.addEventListener('fetch', e => {
     e.respondWith(fetch(req).then(res => (res.ok ? put(key, res) : res))
       .catch(() => caches.match(key).then(r => r || caches.match('/'))));
   }
+});
+
+// Notifications from the app's server (see app/api/push).
+self.addEventListener('push', e => {
+  let n = {};
+  try { n = e.data ? e.data.json() : {}; } catch { n = { title: 'Trip Ledger', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(n.title || 'Trip Ledger', {
+    body: n.body || '', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: n.tag, renotify: !!n.tag, data: { url: n.url || '/' },
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) if ('focus' in c) { c.navigate(url).catch(() => {}); return c.focus(); }
+    return self.clients.openWindow(url);
+  }));
 });

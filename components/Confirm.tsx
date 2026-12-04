@@ -5,11 +5,12 @@ import { useApp } from '@/app/providers';
 import { alt, money, type Payment, type Trip } from '@/lib/ledger';
 import { useSignedUrl } from '@/lib/media';
 import { PhotoViewer } from './TripExtras';
+import { ping } from '@/lib/push';
 
 type Update = (fn: (t: Trip) => void) => void;
 
 function Row({ T, p, update }: { T: Trip; p: Payment; update: Update }) {
-  const { sb, toast } = useApp();
+  const { sb, store, toast } = useApp();
   const proof = useSignedUrl(sb, p.proof);
   const [view, setView] = useState(false);
   const mine = p.to === T.me;
@@ -34,6 +35,7 @@ function Row({ T, p, update }: { T: Trip; p: Payment; update: Update }) {
           }}>Not received</button>
           <button type="button" className="btn sm" onClick={() => {
             update(t => { const x = t.payments.find(y => y.id === p.id); if (x) x.pending = false; });
+            void ping(sb, store ? () => store.flushNow() : undefined, { event: 'payment-confirmed', tripId: T.id, itemId: p.id });
             toast(`Confirmed. ${p.from}’s payment now counts.`);
           }}>✓ Received</button>
         </div>

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '@/app/providers';
 import type { Buddy } from '@/lib/store';
 import type { Trip } from '@/lib/ledger';
+import { ping } from '@/lib/push';
 
 /** People you've been on a trip with in the app. Shows the saved list first, then refreshes. */
 export function useBuddies() {
@@ -63,7 +64,7 @@ export function BuddyPicker({ picked, onToggle }: { picked: string[]; onToggle: 
 
 /** In Trip settings: add a past travel buddy to this trip. */
 export function BuddyAdd({ T, update }: { T: Trip; update: (fn: (t: Trip) => void) => void }) {
-  const { store, toast } = useApp();
+  const { store, toast, sb } = useApp();
   const { list, state } = useBuddies();
   const [busy, setBusy] = useState('');
   const onTrip = new Set(T.accounts.map(a => a.userId));
@@ -77,6 +78,7 @@ export function BuddyAdd({ T, update }: { T: Trip; update: (fn: (t: Trip) => voi
     try {
       if (!T.members.includes(name)) update(t => { if (!t.members.includes(name)) t.members.push(name); });
       await store.addBuddy(T.id, b.userId, name);
+      void ping(sb, undefined, { event: 'buddy-added', tripId: T.id, userId: b.userId });
       toast(`${name} is on the trip. It now shows up in their app.`);
     } catch (e) { toast((e as Error).message); }
     setBusy('');
