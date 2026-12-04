@@ -10,6 +10,7 @@ import { backupText, peso, tripTotalPHP } from '@/lib/ledger';
 import { abroadCount, countryVisits } from '@/lib/travel';
 import { THEMES, type Mode } from '@/lib/themes';
 import Avatar from '@/components/Avatar';
+import PassportCard from '@/components/PassportCard';
 
 /** Center-crops a picked image to a 256px JPEG so it fits in the profile. */
 async function toAvatar(file: File): Promise<string> {
@@ -35,7 +36,6 @@ export default function ProfilePage() {
   const { profile, profileSnap, saveProfile, snap, signOut, toast } = useApp();
   const first = useFirstName();
   const [sheet, setSheet] = useState<'' | 'about' | 'passport' | 'visa' | 'emergency' | 'appearance'>('');
-  const [reveal, setReveal] = useState(false);
   if (!user) return <p className="empty center">Loading…</p>;
 
   const trips = Object.values(snap.trips);
@@ -94,21 +94,7 @@ export default function ProfilePage() {
       <section className="stack" style={{ gap: 10 }}>
         <div className="section-h"><h2>Passport</h2><button className="btn soft sm" type="button" onClick={() => setSheet('passport')}>{profile.passport.number ? 'Edit' : 'Add'}</button></div>
         {profile.passport.number || profile.passport.expiryDate ? (
-          <div className="passport">
-            <div className="pp-h"><span>{flag(profile.passport.country)} Passport · {countryName(profile.passport.country)}</span>
-              <span className={`pp-badge ${pp.state === 'soon' ? 'soon' : pp.state === 'expired' ? 'expired' : ''}`}>
-                {pp.state === 'expired' ? 'Expired' : pp.state === 'soon' ? `${pp.days} days left` : pp.state === 'ok' ? 'Valid' : ''}</span></div>
-            <div className="foot" style={{ justifyContent: 'space-between' }}>
-              <span className="pp-no">{reveal ? profile.passport.number || '—' : maskNumber(profile.passport.number) || '—'}</span>
-              {profile.passport.number && <button className="reveal" type="button" onClick={() => setReveal(r => !r)}>{reveal ? 'Hide' : 'Show'}</button>}
-            </div>
-            <div className="pp-grid">
-              <div><div className="k">Name</div><div className="v">{profile.passport.fullName || '—'}</div></div>
-              <div><div className="k">Issued</div><div className="v">{fmt(profile.passport.issueDate)}</div></div>
-              <div><div className="k">Expires</div><div className="v">{fmt(profile.passport.expiryDate)}</div></div>
-              <div><div className="k">Renew by</div><div className="v">{profile.passport.expiryDate ? fmt(new Date(new Date(profile.passport.expiryDate + 'T00:00:00').getTime() - 183 * 864e5).toISOString().slice(0, 10)) : '—'}</div></div>
-            </div>
-          </div>
+          <PassportCard profile={profile} />
         ) : (
           <button type="button" className="emptybox" style={{ background: 'none', font: 'inherit', cursor: 'pointer' }} onClick={() => setSheet('passport')}>
             <b>Add your passport</b><span>Keep the number and expiry handy, and get a warning when it has less than 6 months left.</span></button>
