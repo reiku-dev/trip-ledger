@@ -29,8 +29,15 @@ export default function LoginPage() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // Where to go after signing in (e.g. back to an invite link).
+  const nextPath = () => {
+    const n = new URLSearchParams(location.search).get('next') || '/';
+    return n.startsWith('/') && !n.startsWith('//') ? n : '/';
+  };
+  // Kept on the device so Google sign-in and email links come back to it too.
+  const rememberNext = () => { try { if (nextPath() !== '/') localStorage.setItem('tl-next', nextPath()); } catch { /* ignore */ } };
   useEffect(() => {
-    if (user) router.replace('/');
+    if (user) router.replace(nextPath());
   }, [user, router]);
   useEffect(() => {
     if (new URLSearchParams(location.search).get('error')) setErr('That sign-in link expired or was already used. Try again.');
@@ -40,6 +47,7 @@ export default function LoginPage() {
 
   async function google() {
     if (!sb) return;
+    rememberNext();
     setErr('');
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${origin()}/auth/callback` } });
     if (error) setErr(authMessage(error));
@@ -51,6 +59,7 @@ export default function LoginPage() {
     setErr('');
     if (!email.trim() || !pw) return setErr('Enter your email and password.');
     setBusy(true);
+    rememberNext();
     if (mode === 'in') {
       const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password: pw });
       if (error) setErr(authMessage(error));

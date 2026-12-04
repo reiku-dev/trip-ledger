@@ -7,6 +7,7 @@ Split trip expenses with friends and keep a history of every trip. Built with Ne
 - **Currencies:** pick a destination and the currency and starting exchange rate are filled in. You can edit them per trip. **Local** trips use pesos only, and **Other country** lets you enter any currency.
 - **Splitting:** split with everyone or some people, add personal expenses, see My spending, and use Settle up (each person pays only the people they owe) with Mark paid.
 - **Installs like an app (PWA) and works offline.** Changes save to the phone first and sync when the connection is back.
+- **Shared trips (like Splitwise):** Trip settings → Create invite link. Friends sign in, pick their name, and add expenses; everyone sees the same list, live. Each expense is its own row, so people adding at the same time don't overwrite each other.
 - **Profile:** passport (with a 6-month validity warning), visas, emergency contact.
 - **Travel map:** world map and a Philippine province map, colored by how many trips you made there. Tap a place to mark it as visited before.
 - **Categories:** food, transport, lodging, activities, shopping, other, with a breakdown per trip.
@@ -47,6 +48,7 @@ supabase/migrations/    Database table + RLS policies
 2. Go to **SQL Editor → New query**, paste [`supabase/migrations/0001_trips.sql`](supabase/migrations/0001_trips.sql), and click **Run**.
    This creates the `trips` table, turns on Row Level Security (each user sees only their own rows), and enables realtime.
    Then run [`supabase/migrations/0002_profiles.sql`](supabase/migrations/0002_profiles.sql) the same way. It creates the private `profiles` table (passport, visas, emergency contact, places visited).
+   Then run [`supabase/migrations/0003_shared_trips.sql`](supabase/migrations/0003_shared_trips.sql). It adds shared trips: `trip_members`, `trip_items` (one row per expense/payment), invite codes, and the `join_trip` / `trip_preview` functions. It also moves existing expenses into `trip_items`.
 3. Go to **Project Settings → API** (or click **Connect**) and copy the **Project URL** and the **publishable key** (or legacy **anon** key).
 
 ### 2. Local development

@@ -247,7 +247,7 @@ textarea { resize: vertical; }
 .conv { display: flex; align-items: center; gap: 8px; }
 .conv .cur { font-family: var(--f-num); font-weight: 700; color: var(--muted); flex: 0 0 auto; }
 .conv input { flex: 1 1 0; }
-.ratebox { display: flex; align-items: center; gap: 8px; font-family: var(--f-num); font-weight: 700; }
+.ratebox { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-family: var(--f-num); font-weight: 700; }
 .ratebox input { max-width: 150px; }
 .amtrow { display: flex; gap: 8px; align-items: center; }
 .amtrow input { flex: 1 1 auto; font-size: 22px; font-weight: 700; padding: 10px 12px; }

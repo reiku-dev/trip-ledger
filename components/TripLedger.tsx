@@ -49,7 +49,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
 
       <section className="hero">
         <div>
-          <p className="meta">{flag(T.countryCode)} {place} · {tripDates(T)}</p>
+          <p className="meta">{flag(T.countryCode)} {place} · {tripDates(T)}{T.accounts.length > 1 ? ` · shared with ${T.accounts.length - 1}` : ''}</p>
           <h1 className="name" style={{ marginTop: 4 }}>{T.name}</h1>
         </div>
         <div>
@@ -414,9 +414,10 @@ function PaymentSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip) 
 
 /* ---------- Trip settings ---------- */
 function SettingsSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip) => void) => void; onClose: () => void }) {
-  const { store, toast } = useApp();
+  const { store, toast, user } = useApp();
   const router = useRouter();
   const L = isLocal(T);
+  const isOwner = !T.ownerId || T.ownerId === user?.id;
   const [rateStr, setRateStr] = useState(String(T.rate));
   const [newMember, setNewMember] = useState('');
   const [memErr, setMemErr] = useState('');
@@ -470,8 +471,9 @@ function SettingsSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip)
       <div className="field"><span className="label">People</span>
         <div className="chips">
           {T.members.map(m => (
-            <span className="chip" key={m}>{m}
+            <span className="chip" key={m}>{m}{T.accounts.some(a => a.memberName === m) && <span className="tag soft" title="Has joined with an account">joined</span>}
               <button type="button" aria-label={`Remove ${m}`} onClick={() => {
+                if (T.accounts.some(a => a.memberName === m)) { setMemErr(`${m} has joined the trip with an account. Remove their account first.`); return; }
                 if (T.expenses.some(x => x.paid === m || x.split.includes(m)) || T.payments.some(p => p.from === m || p.to === m)) { setMemErr(`${m} is part of an expense or payment. Edit those first.`); return; }
                 update(t => { t.members = t.members.filter(x => x !== m); });
               }}>×</button></span>
@@ -488,7 +490,9 @@ function SettingsSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip)
         <p className="err">{memErr}</p>
       </div>
 
-      <div className="field"><span className="label">Share and back up</span>
+      <ShareSection T={T} />
+
+      <div className="field"><span className="label">Copy</span>
         <div className="foot">
           <button className="btn ghost sm" type="button" onClick={() => copy(summaryText(T), 'Summary copied. Paste it in your group chat.')}>Copy summary</button>
           <button className="btn ghost sm" type="button" onClick={() => copy(backupText(T), 'Backup data copied.')}>Copy backup data</button>
@@ -497,13 +501,67 @@ function SettingsSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip)
       </div>
 
       {confirmDel ? (
-        <div className="alert bad"><span><b>Delete “{T.name}”?</b>All its expenses and payments are removed. This can&apos;t be undone.
+        <div className="alert bad"><span>{isOwner
+            ? <><b>Delete “{T.name}”?</b>All its expenses and payments are removed{T.accounts.length > 1 ? ' for everyone on the trip' : ''}. This can&apos;t be undone.</>
+            : <><b>Leave “{T.name}”?</b>It disappears from your trips. Others keep it, and you can rejoin with an invite link.</>}
           <span className="foot" style={{ marginTop: 8 }}>
-            <button className="btn danger sm" type="button" onClick={() => { store?.remove(T.id); toast('Trip deleted.'); router.replace('/'); }}>Delete trip</button>
+            <button className="btn danger sm" type="button" onClick={() => { store?.remove(T.id); toast(isOwner ? 'Trip deleted.' : 'You left the trip.'); router.replace('/'); }}>{isOwner ? 'Delete trip' : 'Leave trip'}</button>
             <button className="btn ghost sm" type="button" onClick={() => setConfirmDel(false)}>Cancel</button></span></span></div>
-      ) : <button className="link" type="button" style={{ color: 'var(--owe)', alignSelf: 'flex-start' }} onClick={() => setConfirmDel(true)}>Delete this trip</button>}
+      ) : <button className="link" type="button" style={{ color: 'var(--owe)', alignSelf: 'flex-start' }} onClick={() => setConfirmDel(true)}>{isOwner ? 'Delete this trip' : 'Leave this trip'}</button>}
 
       {provOpen && <ProvincePicker value={T.provinces} onClose={() => setProvOpen(false)} onToggle={p => update(t => { t.provinces = t.provinces.includes(p) ? t.provinces.filter(x => x !== p) : [...t.provinces, p]; })} />}
     </Sheet>
+  );
+}
+
+/* ---------- Sharing: invite link and who has joined ---------- */
+function ShareSection({ T }: { T: Trip }) {
+  const { store, snap, toast, user } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const isOwner = !T.ownerId || T.ownerId === user?.id;
+  const link = T.inviteCode ? `${typeof location !== 'undefined' ? location.origin : ''}/join?code=${T.inviteCode}` : '';
+  if (!snap.sharing) return (
+    <div className="field"><span className="label">Share with your group</span>
+      <p className="note">To share trips, run <code>supabase/migrations/0003_shared_trips.sql</code> in Supabase once.</p></div>
+  );
+  const act = async (fn: () => Promise<unknown>) => { setBusy(true); setErr(''); try { await fn(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  return (
+    <div className="field">
+      <span className="label">Share with your group</span>
+      <p className="hint">Send the invite link. Each person signs in, picks their name, and can see and add expenses.</p>
+      {link ? (
+        <>
+          <div className="select-btn" style={{ cursor: 'text' }}><span className="num small" style={{ overflowWrap: 'anywhere', userSelect: 'all' }}>{link}</span></div>
+          <div className="foot">
+            <button className="btn sm" type="button" onClick={async () => {
+              const text = `Join our trip “${T.name}” on Trip Ledger: ${link}`;
+              if (navigator.share) { try { await navigator.share({ title: T.name, text, url: link }); return; } catch { /* cancelled */ } }
+              try { await navigator.clipboard.writeText(link); toast('Invite link copied.'); } catch { setErr('Copy the link above.'); }
+            }}>Share link</button>
+            <button className="btn ghost sm" type="button" onClick={async () => { try { await navigator.clipboard.writeText(link); toast('Invite link copied.'); } catch { setErr('Copy the link above.'); } }}>Copy</button>
+            <button className="btn ghost sm" type="button" disabled={busy} onClick={() => act(() => store!.stopInvite(T.id))}>Turn off link</button>
+          </div>
+        </>
+      ) : (
+        <button className="btn soft" type="button" disabled={busy} onClick={() => act(() => store!.createInvite(T.id))}>{busy ? 'Creating…' : 'Create invite link'}</button>
+      )}
+      {T.accounts.length > 0 && (
+        <div className="list">
+          {T.accounts.map(a => (
+            <div className="item" key={a.userId}>
+              <span className="lead" />
+              <span className="t">{a.memberName || 'Not picked yet'}{a.userId === user?.id && <span className="tag soft">you</span>}{a.role === 'owner' && <span className="tag">owner</span>}</span>
+              <span className="s">{a.displayName || 'Signed-in account'}</span>
+              <span className="v" style={{ fontFamily: 'var(--f-body)', fontWeight: 500 }}>
+                {isOwner && a.userId !== user?.id && <button type="button" className="link" style={{ fontSize: 13, color: 'var(--owe)' }} disabled={busy}
+                  onClick={() => act(() => store!.removeAccount(T.id, a.userId))}>Remove</button>}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="err" role="alert">{err}</p>
+    </div>
   );
 }

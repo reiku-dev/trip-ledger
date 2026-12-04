@@ -22,8 +22,20 @@ export interface Payment {
   at: number | null;
 }
 
+/** An account that can open a shared trip. */
+export interface Account {
+  userId: string;
+  memberName: string; // which person in the trip this account is
+  displayName: string;
+  role: 'owner' | 'member';
+}
+
 export interface Trip {
   id: string;
+  /* Sharing (filled in from the database, never saved inside the trip itself) */
+  ownerId: string;
+  accounts: Account[];
+  inviteCode: string;
   name: string;
   country: string;
   countryCode: string; // ISO alpha-2, '' if unknown
@@ -62,6 +74,11 @@ export function normalize(raw: any): Trip {
   const countryCode = /^[A-Z]{2}$/.test(t.countryCode) ? t.countryCode : cur === 'PHP' ? 'PH' : countryCodeFromName(country);
   return {
     id: String(t.id || newId()),
+    ownerId: String(t.ownerId || ''),
+    accounts: (Array.isArray(t.accounts) ? t.accounts : []).map((a: any) => ({ // eslint-disable-line @typescript-eslint/no-explicit-any
+      userId: String(a.userId || ''), memberName: String(a.memberName || ''), displayName: String(a.displayName || ''), role: a.role === 'owner' ? 'owner' : 'member',
+    })),
+    inviteCode: String(t.inviteCode || ''),
     name: String(t.name || 'Untitled trip'),
     country,
     countryCode,
@@ -309,3 +326,10 @@ function fromOldCalculator(S: any): Trip {
     createdAt: ats.length ? Math.min(...ats) : Date.now(), updatedAt: Date.now(),
   });
 }
+
+/** Fields that belong to the shared trip document (not per-person or per-expense). */
+export function tripMeta(T: Trip) {
+  const { expenses, payments, me, ownerId, accounts, inviteCode, ...meta } = T; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return meta;
+}
+export const isShared = (T: Trip) => T.accounts.length > 1 || !!T.inviteCode;

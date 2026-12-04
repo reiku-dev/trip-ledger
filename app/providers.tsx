@@ -22,7 +22,7 @@ interface AppCtx {
   signOut: () => Promise<void>;
 }
 
-const EMPTY: StoreSnapshot = { trips: {}, loaded: false, sync: 'idle', error: '' };
+const EMPTY: StoreSnapshot = { trips: {}, loaded: false, sync: 'idle', error: '', sharing: false };
 const EMPTY_P: ProfileSnap = { profile: EMPTY_PROFILE, loaded: false, sync: 'idle' };
 const Ctx = createContext<AppCtx | null>(null);
 const noopSub = () => () => {};
@@ -56,9 +56,17 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, [sb, router]);
 
   const uid = user?.id;
+  // After signing in, go back to the page that asked for it (e.g. an invite link).
+  useEffect(() => {
+    if (!uid) return;
+    try {
+      const n = localStorage.getItem('tl-next');
+      if (n) { localStorage.removeItem('tl-next'); if (n.startsWith('/') && !n.startsWith('//')) router.replace(n); }
+    } catch { /* ignore */ }
+  }, [uid, router]);
   useEffect(() => {
     if (!sb || !uid) { setStore(null); setPstore(null); return; }
-    const s = new TripStore(sb, uid);
+    const s = new TripStore(sb, uid, String(user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email || ''));
     s.start();
     setStore(s);
     const p = new ProfileStore(sb, uid);
@@ -120,7 +128,7 @@ export function useRequireUser() {
   const { user } = useApp();
   const router = useRouter();
   useEffect(() => {
-    if (user === null && supabaseConfigured) router.replace('/login');
+    if (user === null && supabaseConfigured) router.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
   }, [user, router]);
   return user;
 }

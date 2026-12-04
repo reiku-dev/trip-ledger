@@ -1,9 +1,15 @@
-// Offline-first trip storage on top of Supabase.
-// Every change is written to this device first (localStorage), then pushed to
-// the `trips` table. If the phone is offline, changes wait in a queue and sync
-// when the connection comes back.
+// Offline-first trip storage on top of Supabase, with shared trips.
+//
+// Data in Supabase:
+//   trips         one row per trip: details (name, people, rate…) in `data`, owner in `user_id`
+//   trip_items    one row per expense or payment, so people adding at the same time don't clash
+//   trip_members  which accounts are on a trip, and which person in the trip each one is
+//
+// Every change is written to this device first (localStorage) as a queue of small operations,
+// then pushed. If the phone is offline the queue waits and syncs when the connection is back.
+// Databases that haven't run 0003_shared_trips.sql yet use the older one-document-per-trip format.
 import type { SupabaseClient, RealtimeChannel } from '@supabase/supabase-js';
-import { normalize, type Trip } from './ledger';
+import { normalize, tripMeta, type Account, type Expense, type Payment, type Trip } from './ledger';
 
 export type SyncState = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
 export interface StoreSnapshot {
@@ -11,27 +17,45 @@ export interface StoreSnapshot {
   loaded: boolean;
   sync: SyncState;
   error: string;
+  /** false until the shared-trips SQL (0003) has been run */
+  sharing: boolean;
 }
 
-type Pending = Record<string, Trip | null>; // null = delete
+type Op =
+  | { k: 'trip'; id: string; data: Record<string, unknown>; isNew: boolean }
+  | { k: 'deltrip'; id: string }
+  | { k: 'leave'; id: string }
+  | { k: 'item'; tripId: string; id: string; kind: 'expense' | 'payment'; data: Expense | Payment }
+  | { k: 'delitem'; tripId: string; id: string }
+  | { k: 'me'; tripId: string; name: string }
+  | { k: 'legacy'; id: string; data: Trip };
 
 const isNetworkError = (e: { message?: string }) =>
   (typeof navigator !== 'undefined' && navigator.onLine === false) || /fetch|network|load failed|timed? ?out/i.test(e.message || '');
+const missingTable = (e: { code?: string; message?: string }) =>
+  e.code === '42P01' || e.code === 'PGRST205' || /does not exist|could not find the table/i.test(e.message || '');
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const opKey = (o: Op) =>
+  o.k === 'item' || o.k === 'delitem' ? `item:${o.tripId}:${o.id}` : o.k === 'me' ? `me:${o.tripId}` : `${o.k === 'legacy' ? 'trip' : o.k}:${o.id}`;
+const opTrip = (o: Op) => ('tripId' in o ? o.tripId : o.id);
 
 export class TripStore {
   private trips: Record<string, Trip> = {};
-  private pending: Pending = {};
+  private pending: Record<string, Op> = {};
+  private order: string[] = [];
   private loaded = false;
+  private sharing = true;
   private sync: SyncState = 'idle';
   private error = '';
   private listeners = new Set<(s: StoreSnapshot) => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private flushing: Promise<void> | null = null;
   private channel: RealtimeChannel | null = null;
   private readonly key: string;
   private snap: StoreSnapshot;
 
-  constructor(private sb: SupabaseClient, private uid: string) {
+  constructor(private sb: SupabaseClient, private uid: string, private displayName: string) {
     this.key = `tripledger:${uid}`;
     this.readCache();
     this.snap = this.makeSnap();
@@ -44,39 +68,35 @@ export class TripStore {
       if (!raw) return;
       const o = JSON.parse(raw);
       for (const k in o.trips || {}) this.trips[k] = normalize(o.trips[k]);
-      this.pending = o.pending || {};
-      if (Object.keys(this.trips).length) this.loaded = true; // show cached trips right away
+      if (o.v === 2) { this.pending = o.pending || {}; this.order = o.order || Object.keys(this.pending); }
+      else for (const id in o.pending || {}) { // older cache format: whole trips
+        const t = o.pending[id];
+        this.queue(t ? { k: 'legacy', id, data: normalize(t) } : { k: 'deltrip', id }, false);
+      }
+      if (Object.keys(this.trips).length) this.loaded = true;
     } catch { /* ignore a broken cache */ }
   }
   private writeCache() {
-    try { localStorage.setItem(this.key, JSON.stringify({ trips: this.trips, pending: this.pending })); } catch { /* storage full */ }
+    try { localStorage.setItem(this.key, JSON.stringify({ v: 2, trips: this.trips, pending: this.pending, order: this.order })); } catch { /* storage full */ }
   }
-  clearCache() {
-    try { localStorage.removeItem(this.key); } catch { /* ignore */ }
-  }
+  clearCache() { try { localStorage.removeItem(this.key); } catch { /* ignore */ } }
 
   /* ----- subscription ----- */
   private makeSnap(): StoreSnapshot {
-    return { trips: this.trips, loaded: this.loaded, sync: this.sync, error: this.error };
+    return { trips: this.trips, loaded: this.loaded, sync: this.sync, error: this.error, sharing: this.sharing };
   }
-  private emit() {
-    this.snap = this.makeSnap();
-    this.listeners.forEach(f => f(this.snap));
-  }
+  private emit() { this.snap = this.makeSnap(); this.listeners.forEach(f => f(this.snap)); }
   getSnapshot = () => this.snap;
-  subscribe = (f: (s: StoreSnapshot) => void) => {
-    this.listeners.add(f);
-    return () => { this.listeners.delete(f); };
-  };
+  subscribe = (f: (s: StoreSnapshot) => void) => { this.listeners.add(f); return () => { this.listeners.delete(f); }; };
 
   start() {
     window.addEventListener('online', this.onOnline);
     document.addEventListener('visibilitychange', this.onVisibility);
-    this.channel = this.sb
-      .channel(`trips:${this.uid}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `user_id=eq.${this.uid}` }, () => {
-        void this.refresh();
-      })
+    const later = () => { if (this.refreshTimer) clearTimeout(this.refreshTimer); this.refreshTimer = setTimeout(() => void this.refresh(), 400); };
+    this.channel = this.sb.channel(`trips:${this.uid}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, later)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_items' }, later)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_members' }, later)
       .subscribe();
     void this.flush().finally(() => this.refresh());
   }
@@ -85,6 +105,7 @@ export class TripStore {
     document.removeEventListener('visibilitychange', this.onVisibility);
     if (this.channel) void this.sb.removeChannel(this.channel);
     if (this.timer) clearTimeout(this.timer);
+    if (this.refreshTimer) clearTimeout(this.refreshTimer);
     this.listeners.clear();
   }
   private onOnline = () => { void this.flush().then(() => this.refresh()); };
@@ -95,49 +116,144 @@ export class TripStore {
 
   /* ----- reads ----- */
   async refresh() {
-    const { data, error } = await this.sb.from('trips').select('id, data');
-    if (error) {
-      this.loaded = true;
-      if (isNetworkError(error)) this.sync = 'offline';
-      else { this.sync = 'error'; this.error = error.message; }
-      this.emit();
-      return;
-    }
+    const trips = await this.sb.from('trips').select('id, data, user_id, invite_code');
+    if (trips.error) return this.readFailed(trips.error);
+    const [items, mems] = await Promise.all([
+      this.sb.from('trip_items').select('trip_id, id, kind, data'),
+      this.sb.from('trip_members').select('trip_id, user_id, member_name, display_name, role'),
+    ]);
+    const err = items.error || mems.error;
+    if (err && !missingTable(err)) return this.readFailed(err);
+    this.sharing = !err;
+
+    const byTrip = new Map<string, { e: unknown[]; p: unknown[]; a: Account[] }>();
+    const bucket = (id: string) => { if (!byTrip.has(id)) byTrip.set(id, { e: [], p: [], a: [] }); return byTrip.get(id)!; };
+    for (const r of items.data ?? []) (r.kind === 'payment' ? bucket(r.trip_id).p : bucket(r.trip_id).e).push(r.data);
+    for (const r of mems.data ?? []) bucket(r.trip_id).a.push({ userId: r.user_id, memberName: r.member_name || '', displayName: r.display_name || '', role: r.role === 'owner' ? 'owner' : 'member' });
+
     const next: Record<string, Trip> = {};
-    for (const row of data ?? []) {
-      try { next[row.id] = normalize(row.data); } catch { /* skip unreadable row */ }
+    for (const row of trips.data ?? []) {
+      try {
+        const d = (row.data || {}) as Record<string, unknown>;
+        const b = bucket(row.id);
+        const ids = (xs: unknown[]) => new Set(xs.map(x => (x as { id: string }).id));
+        // Old-format trips keep expenses inside the document; combine them with item rows.
+        const e = [...b.e, ...((d.expenses as unknown[]) || []).filter(x => !ids(b.e).has((x as { id: string }).id))];
+        const p = [...b.p, ...((d.payments as unknown[]) || []).filter(x => !ids(b.p).has((x as { id: string }).id))];
+        const mine = b.a.find(a => a.userId === this.uid);
+        e.sort((x, y) => ((x as Expense).at || 0) - ((y as Expense).at || 0));
+        p.sort((x, y) => ((x as Payment).at || 0) - ((y as Payment).at || 0));
+        next[row.id] = normalize({ ...d, id: row.id, expenses: e, payments: p, me: mine?.memberName || d.me, ownerId: row.user_id, inviteCode: row.invite_code || '', accounts: b.a });
+      } catch { /* skip unreadable row */ }
     }
-    // Local changes that haven't synced yet win over the server copy.
-    for (const id in this.pending) {
-      const p = this.pending[id];
-      if (p === null) delete next[id];
-      else next[id] = p;
+    // Trips with changes that haven't synced yet keep the local version.
+    const busy = new Set(Object.values(this.pending).map(opTrip));
+    for (const id of busy) {
+      const delOp = this.pending[`deltrip:${id}`] || this.pending[`leave:${id}`];
+      if (delOp) delete next[id];
+      else if (this.trips[id]) next[id] = this.trips[id];
     }
     this.trips = next;
     this.loaded = true;
-    if (this.sync === 'offline' && !Object.keys(this.pending).length) this.sync = 'saved';
+    if (this.sync === 'offline' && !this.order.length) this.sync = 'saved';
     this.writeCache();
+    this.emit();
+  }
+  private readFailed(error: { message?: string }) {
+    this.loaded = true;
+    if (isNetworkError(error)) this.sync = 'offline';
+    else { this.sync = 'error'; this.error = error.message || 'Unknown error'; }
     this.emit();
   }
 
   /* ----- writes ----- */
+  private queue(op: Op, persist = true) {
+    const key = opKey(op);
+    if (op.k === 'trip' && this.pending[key]?.k === 'trip') op = { ...op, isNew: op.isNew || (this.pending[key] as { isNew: boolean }).isNew };
+    if (!(key in this.pending)) this.order.push(key);
+    this.pending[key] = op;
+    if (persist) this.writeCache();
+  }
+
+  /** Save a whole trip; only what changed is sent. */
   save(t: Trip) {
+    const prev = this.trips[t.id];
+    if (!this.sharing) this.queue({ k: 'legacy', id: t.id, data: t });
+    else {
+      const meta = tripMeta(t) as unknown as Record<string, unknown>;
+      if (!prev) {
+        this.queue({ k: 'trip', id: t.id, data: meta, isNew: true });
+        if (t.me) this.queue({ k: 'me', tripId: t.id, name: t.me });
+      } else {
+        if (!same(meta, tripMeta(prev))) this.queue({ k: 'trip', id: t.id, data: meta, isNew: false });
+        if (t.me !== prev.me) this.queue({ k: 'me', tripId: t.id, name: t.me });
+      }
+      const diff = (kind: 'expense' | 'payment', now: (Expense | Payment)[], before: (Expense | Payment)[]) => {
+        const old = new Map(before.map(x => [x.id, x]));
+        for (const x of now) if (!same(x, old.get(x.id))) this.queue({ k: 'item', tripId: t.id, id: x.id, kind, data: x });
+        const keep = new Set(now.map(x => x.id));
+        for (const x of before) if (!keep.has(x.id)) this.queue({ k: 'delitem', tripId: t.id, id: x.id });
+      };
+      diff('expense', t.expenses, prev?.expenses ?? []);
+      diff('payment', t.payments, prev?.payments ?? []);
+    }
+    if (!prev && !t.ownerId) t = { ...t, ownerId: this.uid, accounts: [{ userId: this.uid, memberName: t.me, displayName: this.displayName, role: 'owner' }] };
     this.trips = { ...this.trips, [t.id]: t };
-    this.pending[t.id] = t;
     this.writeCache();
     this.sync = 'saving';
     this.emit();
     this.schedule();
   }
+
+  /** Owner: delete the trip for everyone. Others: leave it. */
   remove(id: string) {
+    const t = this.trips[id];
+    const owner = !t || !t.ownerId || t.ownerId === this.uid;
+    for (const k of Object.keys(this.pending)) if (opTrip(this.pending[k]) === id) { delete this.pending[k]; this.order = this.order.filter(x => x !== k); }
+    this.queue(owner ? { k: 'deltrip', id } : { k: 'leave', id });
     const next = { ...this.trips };
     delete next[id];
     this.trips = next;
-    this.pending[id] = null;
     this.writeCache();
     this.emit();
     this.schedule(0);
   }
+
+  /* ----- sharing (need a connection) ----- */
+  async createInvite(tripId: string) {
+    await this.flushNow();
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(9)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+    const { error } = await this.sb.from('trips').update({ invite_code: code }).eq('id', tripId);
+    if (error) throw new Error(isNetworkError(error) ? 'You’re offline. Connect to create an invite link.' : error.message);
+    await this.refresh();
+    return code;
+  }
+  async stopInvite(tripId: string) {
+    const { error } = await this.sb.from('trips').update({ invite_code: null }).eq('id', tripId);
+    if (error) throw new Error(error.message);
+    await this.refresh();
+  }
+  async removeAccount(tripId: string, userId: string) {
+    const { error } = await this.sb.from('trip_members').delete().eq('trip_id', tripId).eq('user_id', userId);
+    if (error) throw new Error(error.message);
+    await this.refresh();
+  }
+  async preview(code: string) {
+    const { data, error } = await this.sb.rpc('trip_preview', { code });
+    if (error) throw new Error(isNetworkError(error) ? 'You’re offline. Connect to join the trip.' : error.message);
+    return data as null | { id: string; name: string; countryCode: string; cur: string; members: string[]; taken: string[] };
+  }
+  async join(code: string, memberName: string) {
+    const { data, error } = await this.sb.rpc('join_trip', { code, display: this.displayName || null });
+    if (error) throw new Error(/invalid_code/.test(error.message) ? 'This invite link has expired. Ask for a new one.' : error.message);
+    const tripId = String(data);
+    const { error: e2 } = await this.sb.from('trip_members').update({ member_name: memberName }).eq('trip_id', tripId).eq('user_id', this.uid);
+    if (e2) throw new Error(e2.message);
+    await this.refresh();
+    return tripId;
+  }
+
+  /* ----- pushing the queue ----- */
   private schedule(ms = 600) {
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => { this.timer = null; void this.flush(); }, ms);
@@ -150,35 +266,69 @@ export class TripStore {
     if (this.flushing) return this.flushing;
     this.flushing = this.push().finally(() => {
       this.flushing = null;
-      // Something changed while we were pushing: push again shortly.
-      if (Object.keys(this.pending).length && this.sync === 'saving') this.schedule(300);
+      if (this.order.length && this.sync === 'saving') this.schedule(300);
     });
     return this.flushing;
   }
-  private async push() {
-    const ids = Object.keys(this.pending);
-    if (!ids.length) {
+  private async run(op: Op) {
+    const sb = this.sb, now = new Date().toISOString();
+    switch (op.k) {
+      case 'trip': {
+        if (op.isNew) {
+          const r = await sb.from('trips').insert({ id: op.id, user_id: this.uid, data: op.data, updated_at: now });
+          if (r.error && r.error.code !== '23505') return r.error;
+          if (!r.error) {
+            const m = await sb.from('trip_members').insert({ trip_id: op.id, user_id: this.uid, role: 'owner', display_name: this.displayName || null });
+            if (m.error && m.error.code !== '23505') return m.error;
+            return null;
+          }
+        }
+        return (await sb.from('trips').update({ data: op.data, updated_at: now }).eq('id', op.id)).error;
+      }
+      case 'me':
+        return (await sb.from('trip_members').update({ member_name: op.name, display_name: this.displayName || null }).eq('trip_id', op.tripId).eq('user_id', this.uid)).error;
+      case 'item':
+        return (await sb.from('trip_items').upsert({ trip_id: op.tripId, id: op.id, kind: op.kind, data: op.data, updated_at: now }, { onConflict: 'trip_id,id' })).error;
+      case 'delitem':
+        return (await sb.from('trip_items').delete().eq('trip_id', op.tripId).eq('id', op.id)).error;
+      case 'deltrip':
+        return (await sb.from('trips').delete().eq('id', op.id)).error;
+      case 'leave':
+        return (await sb.from('trip_members').delete().eq('trip_id', op.id).eq('user_id', this.uid)).error;
+      case 'legacy':
+        return (await sb.from('trips').upsert({ id: op.id, user_id: this.uid, data: op.data, updated_at: now })).error;
+    }
+  }
+  private async push(): Promise<void> {
+    if (!this.order.length) {
       if (this.sync === 'saving') { this.sync = 'saved'; this.emit(); }
       return;
     }
     this.sync = 'saving';
     this.emit();
-    for (const id of ids) {
-      const t = this.pending[id];
-      const { error } = t === null
-        ? await this.sb.from('trips').delete().eq('id', id)
-        : await this.sb.from('trips').upsert({ id, user_id: this.uid, data: t, updated_at: new Date(t.updatedAt).toISOString() });
+    for (const key of [...this.order]) {
+      const op = this.pending[key];
+      if (!op) { this.order = this.order.filter(k => k !== key); continue; }
+      const error = await this.run(op);
+      if (error && missingTable(error) && op.k !== 'legacy') {
+        // The shared-trips SQL hasn't been run: fall back to saving whole trips.
+        this.sharing = false;
+        const ids = new Set(Object.values(this.pending).map(opTrip));
+        this.pending = {}; this.order = [];
+        for (const id of ids) this.queue(this.trips[id] ? { k: 'legacy', id, data: this.trips[id] } : { k: 'deltrip', id }, false);
+        this.writeCache();
+        return this.push();
+      }
       if (error) {
         if (isNetworkError(error)) this.sync = 'offline';
         else { this.sync = 'error'; this.error = error.message; }
         this.emit();
         return;
       }
-      if (this.pending[id] === t) delete this.pending[id];
+      if (this.pending[key] === op) { delete this.pending[key]; this.order = this.order.filter(k => k !== key); }
       this.writeCache();
     }
-    const left = Object.keys(this.pending).length;
-    this.sync = left ? 'saving' : 'saved';
+    this.sync = this.order.length ? 'saving' : 'saved';
     this.error = '';
     this.emit();
   }

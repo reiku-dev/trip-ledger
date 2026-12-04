@@ -19,7 +19,7 @@ function TripCard({ T }: { T: Trip }) {
       <span className={`flagbox ${local ? 'local' : ''} ${f ? '' : 'txt'}`} aria-hidden="true">{f || T.cur}</span>
       <span className="tc-main">
         {(st === 'ongoing' || st === 'upcoming') && <span className={`status ${st}`}>{st === 'ongoing' ? 'Happening now' : 'Upcoming'}</span>}
-        <span className="tc-name">{T.name}</span>
+        <span className="tc-name">{T.name}{T.accounts.length > 1 && <span className="tag soft">shared</span>}</span>
         <span className="tc-meta">{[where, tripDates(T)].filter(Boolean).join(' · ')}</span>
       </span>
       <span className="tc-amt">{peso(tripTotalPHP(T))}<small>{T.members.length} people</small></span>
