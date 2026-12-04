@@ -11,6 +11,8 @@ import {
 import { CATEGORIES, categoryOf, guessCategory, type CategoryId } from '@/lib/categories';
 import { countryName, flag, provinceName } from '@/lib/countries';
 import { CatIcon, Icon, ProvincePicker, Sheet } from './ui';
+import { BudgetCard, BudgetSheet, ChecklistCard, Confetti, CoverField, PaySheet, ReceiptField, useCoverUrl } from './TripExtras';
+import type { PayInfo } from '@/lib/ledger';
 
 const SYNC_TEXT: Record<string, string> = { idle: '', saving: 'Saving…', saved: 'Saved', offline: 'Offline · will sync', error: 'Not saved' };
 type Tab = 'overview' | 'expenses' | 'settle' | 'me';
@@ -21,7 +23,10 @@ export default function TripLedger({ trip }: { trip: Trip }) {
   const L = isLocal(T);
   const V = T.view;
   const [tab, setTab] = useState<Tab>('overview');
-  const [sheet, setSheet] = useState<'' | 'expense' | 'settings' | 'payment'>('');
+  const [sheet, setSheet] = useState<'' | 'expense' | 'settings' | 'payment' | 'budget'>('');
+  const [paying, setPaying] = useState<{ from: string; to: string; cents: number; pay: PayInfo } | null>(null);
+  const [fire, setFire] = useState(0);
+  const coverUrl = useCoverUrl(trip);
   const [editId, setEditId] = useState<string | null>(null);
 
   const update = (fn: (t: Trip) => void) => {
@@ -37,6 +42,12 @@ export default function TripLedger({ trip }: { trip: Trip }) {
   const mine = me ? myStats(T, me) : null;
   const days = tripDays(T);
   const transfers = settle(T);
+  // Confetti when the last payment settles everyone.
+  const prevOpen = useRef(transfers.length);
+  useEffect(() => {
+    if (prevOpen.current > 0 && transfers.length === 0 && T.expenses.length) setFire(Date.now());
+    prevOpen.current = transfers.length;
+  }, [transfers.length, T.expenses.length]);
   const place = L ? (T.provinces.length ? T.provinces.map(provinceName).slice(0, 3).join(', ') + (T.provinces.length > 3 ? ` +${T.provinces.length - 3}` : '') : 'Philippines') : countryName(T.countryCode) || T.country;
 
   return (
@@ -47,7 +58,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
         <button className="icon-btn" type="button" aria-label="Trip settings" onClick={() => setSheet('settings')}><Icon.gear /></button>
       </header>
 
-      <section className="hero">
+      <section className={`hero ${coverUrl ? 'has-cover' : ''}`} style={coverUrl ? { backgroundImage: `linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.7)), url("${coverUrl}")` } : undefined}>
         <div>
           <p className="meta">{flag(T.countryCode)} {place} · {tripDates(T)}{T.accounts.length > 1 ? ` · shared with ${T.accounts.length - 1}` : ''}</p>
           <h1 className="name" style={{ marginTop: 4 }}>{T.name}</h1>
@@ -73,9 +84,15 @@ export default function TripLedger({ trip }: { trip: Trip }) {
         </div>
       </div>
 
-      {tab === 'overview' && <Overview T={T} />}
+      {tab === 'overview' && (
+        <>
+          <BudgetCard T={T} onEdit={() => setSheet('budget')} />
+          <ChecklistCard T={T} update={update} />
+          <Overview T={T} />
+        </>
+      )}
       {tab === 'expenses' && <Expenses T={T} onOpen={id => { setEditId(id); setSheet('expense'); }} />}
-      {tab === 'settle' && <Settle T={T} update={update} onRecord={() => setSheet('payment')} />}
+      {tab === 'settle' && <Settle T={T} update={update} onRecord={() => setSheet('payment')} onPay={setPaying} />}
       {tab === 'me' && <Mine T={T} me={me} update={update} />}
 
       <div style={{ height: 70 }} />
@@ -83,7 +100,14 @@ export default function TripLedger({ trip }: { trip: Trip }) {
 
       {sheet === 'expense' && <ExpenseSheet T={T} editId={editId} update={update} onClose={() => setSheet('')} toast={toast} />}
       {sheet === 'payment' && <PaymentSheet T={T} update={update} onClose={() => setSheet('')} />}
-      {sheet === 'settings' && <SettingsSheet T={T} update={update} onClose={() => setSheet('')} />}
+      {sheet === 'settings' && <SettingsSheet T={T} update={update} onClose={() => setSheet('')} onBudget={() => setSheet('budget')} />}
+      {sheet === 'budget' && <BudgetSheet T={T} update={update} onClose={() => setSheet('')} />}
+      {paying && <PaySheet T={T} {...paying} onClose={() => setPaying(null)} onPaid={() => {
+        const { from, to, cents } = paying;
+        update(x => { x.payments.push({ id: newId(), from, to, amt: cents / 100, cur: V, at: Date.now() }); });
+        toast(`Recorded: ${from} paid ${to}.`);
+      }} />}
+      <Confetti fire={fire} />
     </>
   );
 }
@@ -193,7 +217,7 @@ function ExpenseRow({ T, e, onOpen }: { T: Trip; e: Expense; onOpen: (id: string
   return (
     <button type="button" className="item btnlike" onClick={() => onOpen(e.id)}>
       <span className="lead"><CatIcon id={c.id} color={c.color} /></span>
-      <span className="t">{e.desc}{personal ? <span className="tag self">personal</span> : !all ? <span className="tag">{e.split.length} only</span> : null}</span>
+      <span className="t">{e.desc}{personal ? <span className="tag self">personal</span> : !all ? <span className="tag">{e.split.length} only</span> : null}{e.receipt && <span className="tag soft">receipt</span>}</span>
       <span className="s">{e.paid} paid · {personal ? 'just them' : all ? 'everyone' : e.split.join(', ')}</span>
       <span className="v">{money(T, e.amt, e.cur)}<small>{alt(T, e.amt, e.cur)}</small></span>
     </button>
@@ -201,7 +225,7 @@ function ExpenseRow({ T, e, onOpen }: { T: Trip; e: Expense; onOpen: (id: string
 }
 
 /* ---------- Settle up ---------- */
-function Settle({ T, update, onRecord }: { T: Trip; update: (fn: (t: Trip) => void) => void; onRecord: () => void }) {
+function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip) => void) => void; onRecord: () => void; onPay: (p: { from: string; to: string; cents: number; pay: PayInfo }) => void }) {
   const V = T.view;
   const { toast } = useApp();
   const t = settle(T);
@@ -215,6 +239,8 @@ function Settle({ T, update, onRecord }: { T: Trip; update: (fn: (t: Trip) => vo
             <div className="pay" key={f + '>' + to}>
               <span className="who">{f}</span><span className="arrow">→</span><span className="who">{to}</span>
               <span className="v">{money(T, c / 100, V)}<small>{alt(T, c / 100, V)}</small></span>
+              {(() => { const pay = T.accounts.find(a => a.memberName === to)?.pay; return pay ? (
+                <button type="button" className="btn mango sm" onClick={() => onPay({ from: f, to, cents: c, pay })}>Pay via GCash</button>) : null; })()}
               <button type="button" className="btn sm" onClick={() => {
                 update(x => { x.payments.push({ id: newId(), from: f, to, amt: c / 100, cur: V, at: Date.now() }); });
                 toast(`Recorded: ${f} paid ${to}.`);
@@ -299,6 +325,8 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
   const [catTouched, setCatTouched] = useState(!!x);
   const [err, setErr] = useState('');
   const [confirmDel, setConfirmDel] = useState(false);
+  const [expId] = useState(() => x?.id ?? newId());
+  const [receipt, setReceipt] = useState(x?.receipt ?? '');
   const amtRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!x) amtRef.current?.focus(); }, [x]);
 
@@ -315,8 +343,8 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
     const ordered = T.members.filter(m => split.includes(m));
     const c = L ? 'PHP' : cur;
     update(t => {
-      if (x) { const y = t.expenses.find(v => v.id === x.id); if (y) Object.assign(y, { desc: d, amt: amount, cur: c, paid, split: ordered, category: cat }); }
-      else t.expenses.push({ id: newId(), desc: d, amt: amount, cur: c, paid, split: ordered, at: Date.now(), category: cat });
+      if (x) { const y = t.expenses.find(v => v.id === x.id); if (y) Object.assign(y, { desc: d, amt: amount, cur: c, paid, split: ordered, category: cat, receipt }); }
+      else t.expenses.push({ id: expId, desc: d, amt: amount, cur: c, paid, split: ordered, at: Date.now(), category: cat, receipt });
       t.lastCur = c;
     });
     toast(x ? 'Expense updated.' : 'Expense added.');
@@ -369,6 +397,7 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
           </div>
           <span className="hint">{each ? `${money(T, each, cur)} each, split between ${split.length}` : split.length ? `${split.length} ${split.length === 1 ? 'person' : 'people'}` : 'Pick at least one person.'}</span>
         </div>
+        <ReceiptField T={T} expenseId={expId} value={receipt} onChange={setReceipt} />
         <p className="err" role="alert">{err}</p>
         <button className="btn mango block" type="submit">{x ? 'Save changes' : 'Add expense'}</button>
         {x && (confirmDel ? (
@@ -416,7 +445,7 @@ function PaymentSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip) 
 }
 
 /* ---------- Trip settings ---------- */
-function SettingsSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip) => void) => void; onClose: () => void }) {
+function SettingsSheet({ T, update, onClose, onBudget }: { T: Trip; update: (fn: (t: Trip) => void) => void; onClose: () => void; onBudget: () => void }) {
   const { store, toast, user } = useApp();
   const router = useRouter();
   const L = isLocal(T);
@@ -494,6 +523,11 @@ function SettingsSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip)
         <span className="hint">Tap a name to rename it.</span>
         <p className="err">{memErr}</p>
       </div>
+
+      <CoverField T={T} update={update} />
+      <div className="field"><span className="label">Budget</span>
+        <div className="foot"><span>{T.budget ? money(T, T.budget, T.budgetCur) : 'No budget'}</span>
+          <button type="button" className="btn soft sm" onClick={onBudget}>{T.budget ? 'Change' : 'Set budget'}</button></div></div>
 
       <ShareSection T={T} />
 

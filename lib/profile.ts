@@ -20,6 +20,7 @@ export interface Profile {
   visitedCountries: string[]; // countries visited before using the app
   visitedProvinces: string[]; // PH provinces visited before using the app
   photo: string; // small JPEG data URL, '' = none
+  gcash: { name: string; number: string; qr: string }; // qr = storage path
   appearance: { accent: ThemeId; mode: Mode };
   updatedAt: number;
 }
@@ -46,6 +47,7 @@ export function normalizeProfile(raw: any): Profile {
     emergency: { name: s(em.name), relation: s(em.relation), phone: s(em.phone) },
     visitedCountries: arr(p.visitedCountries),
     visitedProvinces: arr(p.visitedProvinces),
+    gcash: { name: s(p.gcash?.name), number: s(p.gcash?.number), qr: s(p.gcash?.qr) },
     photo: typeof p.photo === 'string' && p.photo.startsWith('data:image/') && p.photo.length < 300000 ? p.photo : '',
     appearance: {
       accent: isTheme(p.appearance?.accent) ? p.appearance.accent : 'pine',

@@ -8,15 +8,19 @@ import { abroadCount, countryVisits } from '@/lib/travel';
 import { passportState } from '@/lib/profile';
 import { Icon } from '@/components/ui';
 import Avatar from '@/components/Avatar';
+import { useSignedUrl } from '@/lib/media';
 
 function TripCard({ T }: { T: Trip }) {
+  const { sb } = useApp();
+  const cover = useSignedUrl(sb, T.cover);
   const local = T.countryCode === 'PH';
   const f = flag(T.countryCode);
   const st = tripStatus(T);
   const where = local ? (T.provinces.length ? `${T.provinces.length} province${T.provinces.length === 1 ? '' : 's'}` : 'Philippines') : countryName(T.countryCode) || T.country;
   return (
     <Link className="tripcard" href={`/trip?id=${encodeURIComponent(T.id)}`}>
-      <span className={`flagbox ${local ? 'local' : ''} ${f ? '' : 'txt'}`} aria-hidden="true">{f || T.cur}</span>
+      <span className={`flagbox ${local ? 'local' : ''} ${f ? '' : 'txt'} ${cover ? 'photo' : ''}`} aria-hidden="true" style={cover ? { backgroundImage: `url("${cover}")` } : undefined}>
+        {cover ? <span className="mini-flag">{f}</span> : f || T.cur}</span>
       <span className="tc-main">
         {(st === 'ongoing' || st === 'upcoming') && <span className={`status ${st}`}>{st === 'ongoing' ? 'Happening now' : 'Upcoming'}</span>}
         <span className="tc-name">{T.name}{T.accounts.length > 1 && <span className="tag soft">shared</span>}</span>
@@ -69,6 +73,10 @@ export default function HomePage() {
         <div className="stat"><span className="k">Trips</span><span className="v">{list.length}</span><small>all time</small></div>
         <div className="stat"><span className="k">Spent in {year}</span><span className="v sm">{peso(spentThisYear).replace(/\.\d\d$/, '')}</span><small>your trips</small></div>
       </div>
+
+      {list.some(T => tripYear(T) === year) && (
+        <Link href="/wrapped" className="wrapped-banner"><span><b>Your {year} in travel</b><br /><span style={{ opacity: .8, fontSize: 13 }}>Trips, countries, days away, top buddy</span></span><span className="go">See Wrapped</span></Link>
+      )}
 
       {snap.sync === 'offline' && <p className="note">You&apos;re offline. Changes are saved on this phone and will sync later.</p>}
 

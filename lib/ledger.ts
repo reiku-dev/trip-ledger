@@ -11,6 +11,7 @@ export interface Expense {
   split: string[];
   at: number | null; // ms timestamp when added
   category: CategoryId;
+  receipt: string; // storage path of a receipt photo, '' = none
 }
 
 export interface Payment {
@@ -28,7 +29,11 @@ export interface Account {
   memberName: string; // which person in the trip this account is
   displayName: string;
   role: 'owner' | 'member';
+  pay: PayInfo | null; // how to send this person money (GCash)
 }
+
+export interface PayInfo { name: string; number: string; qr: string }
+export interface CheckItem { id: string; text: string; done: boolean }
 
 export interface Trip {
   id: string;
@@ -49,6 +54,10 @@ export interface Trip {
   me: string;
   expenses: Expense[];
   payments: Payment[];
+  budget: number; // 0 = no budget, in `budgetCur`
+  budgetCur: string;
+  cover: string; // storage path of the cover photo, '' = none
+  checklist: CheckItem[];
   view: string; // currency for totals: 'PHP' or `cur`
   lastCur: string;
   createdAt: number;
@@ -77,6 +86,7 @@ export function normalize(raw: any): Trip {
     ownerId: String(t.ownerId || ''),
     accounts: (Array.isArray(t.accounts) ? t.accounts : []).map((a: any) => ({ // eslint-disable-line @typescript-eslint/no-explicit-any
       userId: String(a.userId || ''), memberName: String(a.memberName || ''), displayName: String(a.displayName || ''), role: a.role === 'owner' ? 'owner' : 'member',
+      pay: a.pay && (a.pay.number || a.pay.qr) ? { name: String(a.pay.name || ''), number: String(a.pay.number || ''), qr: String(a.pay.qr || '') } : null,
     })),
     inviteCode: String(t.inviteCode || ''),
     name: String(t.name || 'Untitled trip'),
@@ -101,6 +111,7 @@ export function normalize(raw: any): Trip {
         split: e.split.map(String),
         at: pos(e.at),
         category: isCategory(e.category) ? e.category : guessCategory(String(e.desc || '')),
+        receipt: typeof e.receipt === 'string' ? e.receipt : '',
       })),
     payments: (Array.isArray(t.payments) ? t.payments : [])
       .filter((p: any) => p && num(p.amt) > 0) // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -112,6 +123,12 @@ export function normalize(raw: any): Trip {
         cur: pickCur(p.cur),
         at: pos(p.at),
       })),
+    budget: pos(t.budget) ?? 0,
+    budgetCur: t.budgetCur === cur ? cur : 'PHP',
+    cover: typeof t.cover === 'string' ? t.cover : '',
+    checklist: (Array.isArray(t.checklist) ? t.checklist : [])
+      .filter((c: any) => c && String(c.text || '').trim()) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .map((c: any) => ({ id: String(c.id || newId()), text: String(c.text), done: !!c.done })), // eslint-disable-line @typescript-eslint/no-explicit-any
     view: t.view === cur ? cur : 'PHP',
     lastCur: t.lastCur === 'PHP' ? 'PHP' : cur,
     createdAt: pos(t.createdAt) ?? Date.now(),
@@ -333,3 +350,23 @@ export function tripMeta(T: Trip) {
   return meta;
 }
 export const isShared = (T: Trip) => T.accounts.length > 1 || !!T.inviteCode;
+
+/** Days left in the trip including today (0 if it ended or has no dates). */
+export function daysLeft(T: Trip) {
+  if (!T.startDate) return 0;
+  const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00').getTime();
+  const a = new Date(T.startDate + 'T00:00:00').getTime(), b = new Date((T.endDate || T.startDate) + 'T00:00:00').getTime();
+  if (today > b) return 0;
+  return Math.round((b - Math.max(a, today)) / 864e5) + 1;
+}
+
+/** Suggested before-you-go list. Abroad trips get travel-document items. */
+export function defaultChecklist(T: Trip): CheckItem[] {
+  const abroad = T.countryCode && T.countryCode !== 'PH';
+  const items = abroad
+    ? ['Passport valid 6+ months after return', 'Visa (if needed for this country)', 'eTravel registration (within 72 hours before your flight)',
+       'Travel tax paid or exemption ready', 'Flight and hotel bookings saved offline', `Cash or card for ${T.cur}`, 'eSIM, pocket WiFi or roaming',
+       'Travel insurance', 'Power adapter and power bank', 'Pack clothes and toiletries']
+    : ['Valid ID', 'Bookings and tickets saved offline', 'Cash and GCash', 'Power bank and chargers', 'Pack clothes and toiletries', 'Medicine and first aid'];
+  return items.map(text => ({ id: newId(), text, done: false }));
+}

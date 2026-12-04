@@ -11,6 +11,8 @@ import { abroadCount, countryVisits } from '@/lib/travel';
 import { THEMES, type Mode } from '@/lib/themes';
 import Avatar from '@/components/Avatar';
 import PassportCard from '@/components/PassportCard';
+import GcashSection from '@/components/GcashSection';
+import PassportStamps from '@/components/PassportStamps';
 
 /** Center-crops a picked image to a 256px JPEG so it fits in the profile. */
 async function toAvatar(file: File): Promise<string> {
@@ -101,6 +103,10 @@ export default function ProfilePage() {
         )}
         {pp.state === 'soon' && <p className="alert warn"><span>Many countries need 6 months of passport validity on arrival. Renew before booking your next trip abroad.</span></p>}
       </section>
+
+      <PassportStamps trips={trips} />
+
+      <GcashSection profile={profile} />
 
       <section className="card">
         <div className="between"><h2>Visas</h2><button className="btn soft sm" type="button" onClick={() => setSheet('visa')}>Add</button></div>

@@ -9,7 +9,7 @@
 // then pushed. If the phone is offline the queue waits and syncs when the connection is back.
 // Databases that haven't run 0003_shared_trips.sql yet use the older one-document-per-trip format.
 import type { SupabaseClient, RealtimeChannel } from '@supabase/supabase-js';
-import { normalize, tripMeta, type Account, type Expense, type Payment, type Trip } from './ledger';
+import { normalize, tripMeta, type Account, type Expense, type PayInfo, type Payment, type Trip } from './ledger';
 
 export type SyncState = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
 export interface StoreSnapshot {
@@ -19,6 +19,8 @@ export interface StoreSnapshot {
   error: string;
   /** false until the shared-trips SQL (0003) has been run */
   sharing: boolean;
+  /** false until the photos SQL (0005) has been run */
+  media: boolean;
 }
 
 type Op =
@@ -45,6 +47,10 @@ export class TripStore {
   private order: string[] = [];
   private loaded = false;
   private sharing = true;
+  /** false until 0005_media.sql has been run */
+  media = true;
+  private myPay: PayInfo | null = null;
+  private pushedPay = '';
   private sync: SyncState = 'idle';
   private error = '';
   private listeners = new Set<(s: StoreSnapshot) => void>();
@@ -83,7 +89,7 @@ export class TripStore {
 
   /* ----- subscription ----- */
   private makeSnap(): StoreSnapshot {
-    return { trips: this.trips, loaded: this.loaded, sync: this.sync, error: this.error, sharing: this.sharing };
+    return { trips: this.trips, loaded: this.loaded, sync: this.sync, error: this.error, sharing: this.sharing, media: this.media };
   }
   private emit() { this.snap = this.makeSnap(); this.listeners.forEach(f => f(this.snap)); }
   getSnapshot = () => this.snap;
@@ -118,10 +124,16 @@ export class TripStore {
   async refresh() {
     const trips = await this.sb.from('trips').select('id, data, user_id, invite_code');
     if (trips.error) return this.readFailed(trips.error);
-    const [items, mems] = await Promise.all([
+    const [items, mems0] = await Promise.all([
       this.sb.from('trip_items').select('trip_id, id, kind, data'),
-      this.sb.from('trip_members').select('trip_id, user_id, member_name, display_name, role'),
+      this.sb.from('trip_members').select('trip_id, user_id, member_name, display_name, role, pay'),
     ]);
+    // Before 0005_media.sql there is no `pay` column.
+    let mems = mems0;
+    if (mems0.error && /pay/.test(mems0.error.message || '')) {
+      mems = await this.sb.from('trip_members').select('trip_id, user_id, member_name, display_name, role') as typeof mems0;
+      this.media = false;
+    } else if (!mems0.error) this.media = true;
     const err = items.error || mems.error;
     if (err && !missingTable(err)) return this.readFailed(err);
     this.sharing = !err;
@@ -129,7 +141,7 @@ export class TripStore {
     const byTrip = new Map<string, { e: unknown[]; p: unknown[]; a: Account[] }>();
     const bucket = (id: string) => { if (!byTrip.has(id)) byTrip.set(id, { e: [], p: [], a: [] }); return byTrip.get(id)!; };
     for (const r of items.data ?? []) (r.kind === 'payment' ? bucket(r.trip_id).p : bucket(r.trip_id).e).push(r.data);
-    for (const r of mems.data ?? []) bucket(r.trip_id).a.push({ userId: r.user_id, memberName: r.member_name || '', displayName: r.display_name || '', role: r.role === 'owner' ? 'owner' : 'member' });
+    for (const r of mems.data ?? []) bucket(r.trip_id).a.push({ userId: r.user_id, memberName: r.member_name || '', displayName: r.display_name || '', role: r.role === 'owner' ? 'owner' : 'member', pay: (r as { pay?: PayInfo }).pay ?? null });
 
     const next: Record<string, Trip> = {};
     for (const row of trips.data ?? []) {
@@ -197,7 +209,7 @@ export class TripStore {
       diff('expense', t.expenses, prev?.expenses ?? []);
       diff('payment', t.payments, prev?.payments ?? []);
     }
-    if (!prev && !t.ownerId) t = { ...t, ownerId: this.uid, accounts: [{ userId: this.uid, memberName: t.me, displayName: this.displayName, role: 'owner' }] };
+    if (!prev && !t.ownerId) t = { ...t, ownerId: this.uid, accounts: [{ userId: this.uid, memberName: t.me, displayName: this.displayName, role: 'owner', pay: this.myPay }] };
     this.trips = { ...this.trips, [t.id]: t };
     this.writeCache();
     this.sync = 'saving';
@@ -238,6 +250,15 @@ export class TripStore {
     if (error) throw new Error(error.message);
     await this.refresh();
   }
+  /** Your GCash details, copied onto every trip you're on so trip mates can pay you. */
+  async setMyPay(pay: PayInfo | null) {
+    this.myPay = pay;
+    const key = JSON.stringify(pay);
+    if (key === this.pushedPay || !this.sharing) return;
+    const { error } = await this.sb.from('trip_members').update({ pay }).eq('user_id', this.uid);
+    if (!error) { this.pushedPay = key; void this.refresh(); }
+  }
+
   async preview(code: string) {
     const { data, error } = await this.sb.rpc('trip_preview', { code });
     if (error) throw new Error(isNetworkError(error) ? 'You’re offline. Connect to join the trip.' : error.message);
@@ -247,7 +268,7 @@ export class TripStore {
     const { data, error } = await this.sb.rpc('join_trip', { code, display: this.displayName || null });
     if (error) throw new Error(/invalid_code/.test(error.message) ? 'This invite link has expired. Ask for a new one.' : error.message);
     const tripId = String(data);
-    const { error: e2 } = await this.sb.from('trip_members').update({ member_name: memberName }).eq('trip_id', tripId).eq('user_id', this.uid);
+    const { error: e2 } = await this.sb.from('trip_members').update(this.media && this.myPay ? { member_name: memberName, pay: this.myPay } : { member_name: memberName }).eq('trip_id', tripId).eq('user_id', this.uid);
     if (e2) throw new Error(e2.message);
     await this.refresh();
     return tripId;
@@ -278,7 +299,9 @@ export class TripStore {
           const r = await sb.from('trips').insert({ id: op.id, user_id: this.uid, data: op.data, updated_at: now });
           if (r.error && r.error.code !== '23505') return r.error;
           if (!r.error) {
-            const m = await sb.from('trip_members').insert({ trip_id: op.id, user_id: this.uid, role: 'owner', display_name: this.displayName || null });
+            const row: Record<string, unknown> = { trip_id: op.id, user_id: this.uid, role: 'owner', display_name: this.displayName || null };
+            if (this.media && this.myPay) row.pay = this.myPay;
+            const m = await sb.from('trip_members').insert(row);
             if (m.error && m.error.code !== '23505') return m.error;
             return null;
           }

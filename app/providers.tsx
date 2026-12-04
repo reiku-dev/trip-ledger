@@ -22,7 +22,7 @@ interface AppCtx {
   signOut: () => Promise<void>;
 }
 
-const EMPTY: StoreSnapshot = { trips: {}, loaded: false, sync: 'idle', error: '', sharing: false };
+const EMPTY: StoreSnapshot = { trips: {}, loaded: false, sync: 'idle', error: '', sharing: false, media: false };
 const EMPTY_P: ProfileSnap = { profile: EMPTY_PROFILE, loaded: false, sync: 'idle' };
 const Ctx = createContext<AppCtx | null>(null);
 const noopSub = () => () => {};
@@ -89,6 +89,15 @@ export function Providers({ children }: { children: React.ReactNode }) {
     // Wait for the saved profile before switching, so a signed-in user's theme doesn't flicker.
     if (profileSnap.loaded || !uid) applyTheme(accent, mode);
   }, [accent, mode, profileSnap.loaded, uid]);
+
+  // Share your GCash details with the trips you're on (shown on Settle up).
+  const gc = profileSnap.profile.gcash;
+  const payKey = JSON.stringify(gc);
+  useEffect(() => {
+    if (!store || !profileSnap.loaded) return;
+    const g = JSON.parse(payKey) as { name: string; number: string; qr: string };
+    void store.setMyPay(g.number || g.qr ? g : null);
+  }, [store, payKey, profileSnap.loaded]);
 
   const saveProfile = useCallback((p: Profile) => pstore?.save(p), [pstore]);
 

@@ -75,6 +75,7 @@ export default function MapPage() {
 
       <MapView kind={kind} fill={kind === 'world' ? worldFill : phFill} selected={sel?.id} label={kind === 'world' ? 'World map of countries visited' : 'Map of Philippine provinces visited'}
         focus={kind === 'world' ? [home, ...cv.keys()] : [...pv.keys()]}
+        arcs={kind === 'world' ? { from: home === 'PH' ? [120.98, 14.6] : home, to: [...cv.keys()].filter(c => c !== home) } : undefined}
         onSelect={(id, name) => setSel({ id, name })} />
 
       <div className="legend">

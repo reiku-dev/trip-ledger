@@ -1,0 +1,250 @@
+'use client';
+
+// Trip screen extras: budget, before-you-go checklist, receipts, GCash pay sheet, cover photo, confetti.
+import { useEffect, useRef, useState } from 'react';
+import { useApp } from '@/app/providers';
+import { alt, conv, daysLeft, defaultChecklist, grandTotal, isLocal, money, newId, symOf, type PayInfo, type Trip } from '@/lib/ledger';
+import { compressImage, mediaPath, removeImage, uploadImage, useSignedUrl } from '@/lib/media';
+import { Sheet } from './ui';
+
+type Update = (fn: (t: Trip) => void) => void;
+
+/* ---------- Budget ---------- */
+export function BudgetCard({ T, onEdit }: { T: Trip; onEdit: () => void }) {
+  if (!T.budget) return (
+    <button type="button" className="card flat" style={{ font: 'inherit', textAlign: 'left', cursor: 'pointer', color: 'inherit' }} onClick={onEdit}>
+      <span className="between"><b>Set a trip budget</b><span className="link" style={{ textDecoration: 'none' }}>+ Add</span></span>
+      <span className="hint">Track spending against a limit and see how much you can still spend per day.</span>
+    </button>
+  );
+  const spent = conv(T, grandTotal(T), T.view, T.budgetCur);
+  const left = T.budget - spent;
+  const pct = Math.min(100, (spent / T.budget) * 100);
+  const d = daysLeft(T);
+  const over = left < 0;
+  return (
+    <section className="card">
+      <div className="between"><h2>Budget</h2><button type="button" className="btn soft sm" onClick={onEdit}>Edit</button></div>
+      <div className="between" style={{ alignItems: 'baseline' }}>
+        <span><b className="num" style={{ fontSize: 22 }}>{money(T, spent, T.budgetCur)}</b> <span className="muted">of {money(T, T.budget, T.budgetCur)}</span></span>
+        <span className={`num ${over ? 'neg' : 'pos'}`} style={{ fontWeight: 700 }}>{over ? `${money(T, -left, T.budgetCur)} over` : `${money(T, left, T.budgetCur)} left`}</span>
+      </div>
+      <div className="progress" style={{ height: 12 }} role="img" aria-label={`${Math.round(pct)}% of budget used`}>
+        <span style={{ width: `${pct}%`, background: over ? 'var(--owe)' : pct > 85 ? 'var(--mango)' : 'var(--pine)' }} />
+      </div>
+      <p className="hint">
+        {over ? 'You’re over budget.' : d > 0 ? <>About <b className="num">{money(T, left / d, T.budgetCur)}</b> per day for the {d} day{d === 1 ? '' : 's'} left.</> : `${Math.round(pct)}% of the budget used.`}
+        {!isLocal(T) && ` ${alt(T, T.budget, T.budgetCur)} budget.`}
+      </p>
+    </section>
+  );
+}
+
+export function BudgetSheet({ T, update, onClose }: { T: Trip; update: Update; onClose: () => void }) {
+  const [amt, setAmt] = useState(T.budget ? String(T.budget) : '');
+  const [cur, setCur] = useState(T.budgetCur);
+  return (
+    <Sheet title="Trip budget" onClose={onClose}>
+      <p className="hint">The whole group&apos;s total for this trip. Each person&apos;s share shows under Mine.</p>
+      <div className="amtrow">
+        {!isLocal(T) && (
+          <div className="seg inline" role="radiogroup" aria-label="Budget currency">
+            {['PHP', T.cur].map(c => <label key={c}><input type="radio" name="bCur" checked={cur === c} onChange={() => setCur(c)} />{c === 'PHP' ? '₱' : symOf(T, T.cur).trim()}</label>)}
+          </div>
+        )}
+        <input type="number" min="0" inputMode="decimal" placeholder="0" aria-label="Budget amount" value={amt} onChange={e => setAmt(e.target.value)} autoFocus />
+      </div>
+      <button className="btn block" type="button" onClick={() => { const v = parseFloat(amt); update(t => { t.budget = v > 0 ? v : 0; t.budgetCur = cur; }); onClose(); }}>Save budget</button>
+      {T.budget > 0 && <button className="link" type="button" style={{ alignSelf: 'center', color: 'var(--owe)' }} onClick={() => { update(t => { t.budget = 0; }); onClose(); }}>Remove budget</button>}
+    </Sheet>
+  );
+}
+
+/* ---------- Before-you-go checklist ---------- */
+export function ChecklistCard({ T, update }: { T: Trip; update: Update }) {
+  const [text, setText] = useState('');
+  const [open, setOpen] = useState(false);
+  const items = T.checklist;
+  const done = items.filter(i => i.done).length;
+  if (!items.length) return (
+    <section className="card flat">
+      <div className="between"><b>Before you go</b>
+        <button type="button" className="btn soft sm" onClick={() => update(t => { t.checklist = defaultChecklist(t); })}>Add checklist</button></div>
+      <span className="hint">{T.countryCode && T.countryCode !== 'PH' ? 'Passport, visa, eTravel, travel tax and packing, shared with your group.' : 'IDs, bookings and packing, shared with your group.'}</span>
+    </section>
+  );
+  const shown = open ? items : items.filter(i => !i.done).slice(0, 4);
+  return (
+    <section className="card">
+      <div className="between">
+        <h2>Before you go</h2>
+        <span className="hint num">{done}/{items.length} done</span>
+      </div>
+      <div className="progress"><span style={{ width: `${(done / items.length) * 100}%`, background: 'var(--mango)' }} /></div>
+      <div className="list">
+        {shown.map(i => (
+          <label key={i.id} className="item" style={{ gridTemplateColumns: 'auto 1fr auto', cursor: 'pointer' }}>
+            <input type="checkbox" checked={i.done} style={{ width: 20, height: 20, accentColor: 'var(--pine)' }}
+              onChange={() => update(t => { const x = t.checklist.find(c => c.id === i.id); if (x) x.done = !x.done; })} />
+            <span className="t" style={{ fontWeight: 500, textDecoration: i.done ? 'line-through' : 'none', color: i.done ? 'var(--muted)' : undefined }}>{i.text}</span>
+            {open ? <button type="button" className="icon-btn" style={{ width: 30, height: 30 }} aria-label={`Remove ${i.text}`} onClick={e => { e.preventDefault(); update(t => { t.checklist = t.checklist.filter(c => c.id !== i.id); }); }}>×</button> : <span />}
+          </label>
+        ))}
+        {!open && !shown.length && <p className="empty">All done. Have a great trip!</p>}
+      </div>
+      {open && (
+        <form className="row" style={{ alignItems: 'center' }} onSubmit={e => { e.preventDefault(); const v = text.trim(); if (!v) return; update(t => { t.checklist.push({ id: newId(), text: v, done: false }); }); setText(''); }}>
+          <input type="text" placeholder="Add an item" aria-label="New checklist item" value={text} onChange={e => setText(e.target.value)} />
+          <button className="btn ghost" type="submit" style={{ flex: '0 0 auto' }}>Add</button>
+        </form>
+      )}
+      <button type="button" className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setOpen(o => !o)}>{open ? 'Done editing' : `Show all ${items.length} and edit`}</button>
+    </section>
+  );
+}
+
+/* ---------- Photo picker (receipts, cover) ---------- */
+export function PhotoPicker({ label, onFile, busy, capture }: { label: string; onFile: (f: File) => void; busy?: boolean; capture?: boolean }) {
+  return (
+    <label className={`btn ghost sm ${busy ? 'is-busy' : ''}`} style={{ position: 'relative', overflow: 'hidden' }}>
+      {busy ? 'Uploading…' : label}
+      <input type="file" accept="image/*" {...(capture ? { capture: 'environment' } : {})} disabled={busy}
+        style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}
+        onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onFile(f); }} />
+    </label>
+  );
+}
+
+export function ReceiptField({ T, expenseId, value, onChange }: { T: Trip; expenseId: string; value: string; onChange: (path: string) => void }) {
+  const { sb, snap } = useApp();
+  const url = useSignedUrl(sb, value);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [view, setView] = useState(false);
+  if (!snap.media) return null;
+  async function pick(f: File) {
+    if (!sb) return;
+    setBusy(true); setErr('');
+    try {
+      const blob = await compressImage(f, { maxW: 1400, maxH: 1400, quality: 0.8 });
+      const path = await uploadImage(sb, mediaPath.receipt(T.id, expenseId), blob);
+      onChange(path);
+    } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  }
+  return (
+    <div className="field">
+      <span className="label">Receipt</span>
+      <div className="foot">
+        {value && (url
+          ? <button type="button" className="thumb" onClick={() => setView(true)} aria-label="View receipt"><img src={url} alt="Receipt" /></button>
+          : <span className="thumb" />)}
+        <PhotoPicker label={value ? 'Replace' : 'Add photo'} onFile={pick} busy={busy} capture />
+        {value && <button type="button" className="link" style={{ color: 'var(--owe)' }} onClick={() => onChange('')}>Remove</button>}
+      </div>
+      <p className="err" role="alert">{err}</p>
+      {view && url && <PhotoViewer url={url} onClose={() => setView(false)} />}
+    </div>
+  );
+}
+
+export function PhotoViewer({ url, onClose }: { url: string; onClose: () => void }) {
+  return (
+    <div className="viewer" role="dialog" aria-label="Photo" onClick={onClose}>
+      <img src={url} alt="" />
+      <button type="button" className="icon-btn" aria-label="Close" style={{ position: 'absolute', top: 'calc(10px + env(safe-area-inset-top, 0px))', right: 10, color: '#fff' }}>✕</button>
+    </div>
+  );
+}
+
+/* ---------- Cover photo ---------- */
+export function useCoverUrl(T: Trip) {
+  const { sb } = useApp();
+  return useSignedUrl(sb, T.cover);
+}
+
+export function CoverField({ T, update }: { T: Trip; update: Update }) {
+  const { sb, snap } = useApp();
+  const url = useCoverUrl(T);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  if (!snap.media) return null;
+  async function pick(f: File) {
+    if (!sb) return;
+    setBusy(true); setErr('');
+    try {
+      const blob = await compressImage(f, { maxW: 1600, maxH: 900, crop: true, quality: 0.82 });
+      const old = T.cover;
+      const path = await uploadImage(sb, mediaPath.cover(T.id), blob);
+      update(t => { t.cover = path; });
+      if (old) void removeImage(sb, old);
+    } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  }
+  return (
+    <div className="field">
+      <span className="label">Cover photo</span>
+      {url && <div className="cover-preview" style={{ backgroundImage: `url("${url}")` }} />}
+      <div className="foot">
+        <PhotoPicker label={T.cover ? 'Change photo' : 'Add a cover photo'} onFile={pick} busy={busy} />
+        {T.cover && <button type="button" className="link" style={{ color: 'var(--owe)' }} onClick={() => { const old = T.cover; update(t => { t.cover = ''; }); if (sb && old) void removeImage(sb, old); }}>Remove</button>}
+      </div>
+      <p className="err" role="alert">{err}</p>
+    </div>
+  );
+}
+
+/* ---------- GCash pay sheet ---------- */
+export function PaySheet({ T, from, to, cents, pay, onPaid, onClose }: {
+  T: Trip; from: string; to: string; cents: number; pay: PayInfo; onPaid: () => void; onClose: () => void;
+}) {
+  const { sb, toast } = useApp();
+  const qr = useSignedUrl(sb, pay.qr);
+  const V = T.view;
+  const pesos = conv(T, cents / 100, V, 'PHP');
+  const copy = async (text: string, what: string) => { try { await navigator.clipboard.writeText(text); toast(`${what} copied.`); } catch { toast(text); } };
+  return (
+    <Sheet title={`Pay ${to}`} onClose={onClose}>
+      <div className="paycard">
+        <div className="paycard-h">GCash</div>
+        {pay.qr ? (qr ? <img className="qr" src={qr} alt={`${to}'s GCash QR code`} /> : <div className="qr" />) : null}
+        <div className="paycard-name">{pay.name || to}</div>
+        {pay.number && <button type="button" className="paycard-no" onClick={() => copy(pay.number.replace(/\s+/g, ''), 'Number')}>{pay.number} <span>Copy</span></button>}
+      </div>
+      <div className="between">
+        <span><span className="hint">{from} sends</span><br /><b className="num" style={{ fontSize: 24 }}>{money(T, pesos, 'PHP')}</b>
+          {V !== 'PHP' && <span className="hint num"> ({money(T, cents / 100, V)})</span>}</span>
+        <button type="button" className="btn ghost sm" onClick={() => copy(pesos.toFixed(2), 'Amount')}>Copy amount</button>
+      </div>
+      <p className="hint">Open GCash → Send or Scan QR. GCash sends in pesos, so use the peso amount. After paying, tap the button below.</p>
+      <button type="button" className="btn mango block" onClick={() => { onPaid(); onClose(); }}>I&apos;ve paid, mark as paid</button>
+    </Sheet>
+  );
+}
+
+/* ---------- Confetti ---------- */
+export function Confetti({ fire }: { fire: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (!fire || !ref.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const c = ref.current, ctx = c.getContext('2d')!;
+    const W = (c.width = window.innerWidth * devicePixelRatio), H = (c.height = window.innerHeight * devicePixelRatio);
+    const colors = ['#f2b632', '#1f5c46', '#ce1126', '#0038a8', '#6cc39c', '#f07a55'];
+    const parts = Array.from({ length: 140 }, () => ({
+      x: W / 2 + (Math.random() - 0.5) * W * 0.3, y: H * 0.35, vx: (Math.random() - 0.5) * 18 * devicePixelRatio, vy: (-Math.random() * 16 - 6) * devicePixelRatio,
+      r: (Math.random() * 6 + 4) * devicePixelRatio, a: Math.random() * Math.PI, va: (Math.random() - 0.5) * 0.3, col: colors[Math.floor(Math.random() * colors.length)],
+    }));
+    let raf = 0; const t0 = performance.now();
+    const tick = (t: number) => {
+      ctx.clearRect(0, 0, W, H);
+      for (const p of parts) {
+        p.vy += 0.45 * devicePixelRatio; p.x += p.vx; p.y += p.vy; p.vx *= 0.99; p.a += p.va;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.col; ctx.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); ctx.restore();
+      }
+      if (t - t0 < 2800) raf = requestAnimationFrame(tick); else ctx.clearRect(0, 0, W, H);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [fire]);
+  return <canvas ref={ref} className="confetti" aria-hidden="true" />;
+}

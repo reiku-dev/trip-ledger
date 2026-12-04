@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { geoMercator, geoPath, type GeoProjection } from 'd3-geo';
+import { geoCentroid, geoMercator, geoPath, type GeoProjection } from 'd3-geo';
 import { feature } from 'topojson-client';
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import type { Topology, GeometryCollection } from 'topojson-specification';
@@ -33,10 +33,12 @@ interface Props {
   label: string;
   /** Places to frame when the map first opens. */
   focus?: string[];
+  /** Flight lines: from a [lon, lat] point (or a place id) to each place id. */
+  arcs?: { from: [number, number] | string; to: string[] };
 }
 
 /** Pan with one finger or the mouse, pinch or scroll to zoom, tap a place to select it. */
-export default function MapView({ kind, fill, selected, onSelect, label, focus = [] }: Props) {
+export default function MapView({ kind, fill, selected, onSelect, label, focus = [], arcs }: Props) {
   const [feats, setFeats] = useState<F[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [t, setT] = useState({ k: 1, x: 0, y: 0 });
@@ -65,6 +67,15 @@ export default function MapView({ kind, fill, selected, onSelect, label, focus =
       shapes: feats.map(f => ({ f, d: p(f) || '', small: kind === 'world' && p.area(f) < 6 ? (p.centroid(f) as [number, number]) : null })),
     };
   }, [feats, kind, w, h]);
+
+  const arcPaths = useMemo(() => {
+    if (!path || !feats || !arcs) return [];
+    const byId = new Map(feats.map(f => [String(f.id), f]));
+    const from = typeof arcs.from === 'string' ? (byId.get(arcs.from) ? geoCentroid(byId.get(arcs.from)!) : null) : arcs.from;
+    if (!from) return [];
+    const origin = path.projection() ? (path.projection() as GeoProjection)(from as [number, number]) : null;
+    return arcs.to.filter(id => byId.has(id)).map(id => ({ id, origin, d: path({ type: 'LineString', coordinates: [from, geoCentroid(byId.get(id)!)] }) || '' }));
+  }, [path, feats, arcs]);
 
   // Open framed around the places visited, so a few countries in Asia aren't specks on a world map.
   const fitted = useRef<string>('');
@@ -145,6 +156,10 @@ export default function MapView({ kind, fill, selected, onSelect, label, focus =
               <title>{f.properties?.name || ''}</title>
             </path>
           ))}
+          {arcPaths.map((a, i) => (
+            <path key={'arc' + a.id} d={a.d} className="arc" style={{ animationDelay: `${i * 0.25}s` }} />
+          ))}
+          {arcPaths[0]?.origin && <circle cx={arcPaths[0].origin[0]} cy={arcPaths[0].origin[1]} r={4.5 / t.k} fill="var(--owe)" stroke="#fff" strokeWidth={1.5 / t.k} pointerEvents="none" />}
           {shapes.filter(s => s.small && fill(String(s.f.id)) !== 'var(--map-land)').map(({ f, small }) => (
             <circle key={'c' + f.id} cx={small![0]} cy={small![1]} r={4 / t.k} fill={fill(String(f.id))} stroke="var(--map-edge)" strokeWidth={1 / t.k} onClick={() => tap(f)} />
           ))}
