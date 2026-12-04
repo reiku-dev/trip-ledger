@@ -34,13 +34,14 @@ export default function ProfilePage() {
   const user = useRequireUser();
   const { profile, profileSnap, saveProfile, snap, signOut, toast } = useApp();
   const first = useFirstName();
-  const [sheet, setSheet] = useState<'' | 'about' | 'passport' | 'visa' | 'emergency'>('');
+  const [sheet, setSheet] = useState<'' | 'about' | 'passport' | 'visa' | 'emergency' | 'appearance'>('');
   const [reveal, setReveal] = useState(false);
   if (!user) return <p className="empty center">Loading…</p>;
 
   const trips = Object.values(snap.trips);
   const visits = countryVisits(trips, profile);
   const pp = passportState(profile);
+  const theme = THEMES.find(t => t.id === profile.appearance.accent) ?? THEMES[0];
   const set = (fn: (p: Profile) => void) => { const p = structuredClone(profile); fn(p); saveProfile(p); };
   const name = profile.displayName || String(user.user_metadata?.full_name || user.user_metadata?.name || '');
 
@@ -80,25 +81,6 @@ export default function ProfilePage() {
         <div className="stat"><span className="k">Trips</span><span className="v">{trips.length}</span><small>logged</small></div>
         <div className="stat"><span className="k">Total spent</span><span className="v sm">{peso(trips.reduce((s, t) => s + tripTotalPHP(t), 0)).replace(/\.\d\d$/, '')}</span><small>all trips</small></div>
       </div>
-
-      <section className="card">
-        <h2>Appearance</h2>
-        <div className="swatches" role="radiogroup" aria-label="Color theme">
-          {THEMES.map(t => (
-            <button key={t.id} type="button" role="radio" aria-checked={profile.appearance.accent === t.id} className="swatch"
-              onClick={() => set(p => { p.appearance.accent = t.id; })}>
-              <span className="sw" style={{ background: t.a, ['--sw2' as string]: t.b } as React.CSSProperties} />{t.label}
-            </button>
-          ))}
-        </div>
-        <div className="seg" role="radiogroup" aria-label="Light or dark">
-          {([['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']] as [Mode, string][]).map(([m, l]) => (
-            <button key={m} type="button" role="radio" aria-selected={profile.appearance.mode === m} aria-checked={profile.appearance.mode === m}
-              onClick={() => set(p => { p.appearance.mode = m; })}>{l}</button>
-          ))}
-        </div>
-        {profile.photo && <button type="button" className="link" style={{ alignSelf: 'flex-start' }} onClick={() => set(p => { p.photo = ''; })}>Remove profile photo</button>}
-      </section>
 
       <section className="card">
         <div className="between"><h2>About you</h2><button className="btn soft sm" type="button" onClick={() => setSheet('about')}>Edit</button></div>
@@ -167,6 +149,15 @@ export default function ProfilePage() {
         ) : <p className="empty">Who to contact if something happens while you travel.</p>}
       </section>
 
+      <section className="card" style={{ paddingBlock: 6 }}>
+        <button type="button" className="item btnlike" onClick={() => setSheet('appearance')}>
+          <span className="lead"><span className="swatch" style={{ border: 0, padding: 0, background: 'none' }}><span className="sw" style={{ width: 28, height: 28, background: theme.a, ['--sw2' as string]: theme.b } as React.CSSProperties} /></span></span>
+          <span className="t">Appearance</span>
+          <span className="s">{theme.label} · {profile.appearance.mode === 'system' ? 'Auto' : profile.appearance.mode === 'light' ? 'Light' : 'Dark'}</span>
+          <span className="v" style={{ fontFamily: 'var(--f-body)', color: 'var(--muted)' }}>›</span>
+        </button>
+      </section>
+
       <section className="card">
         <h2>Your data</h2>
         <div className="foot">
@@ -177,6 +168,25 @@ export default function ProfilePage() {
         <button className="btn ghost block" type="button" onClick={signOut}>Sign out</button>
       </section>
 
+      {sheet === 'appearance' && (
+        <Sheet title="Appearance" onClose={() => setSheet('')}>
+        <div className="swatches" role="radiogroup" aria-label="Color theme">
+            {THEMES.map(t => (
+              <button key={t.id} type="button" role="radio" aria-checked={profile.appearance.accent === t.id} className="swatch"
+                onClick={() => set(p => { p.appearance.accent = t.id; })}>
+                <span className="sw" style={{ background: t.a, ['--sw2' as string]: t.b } as React.CSSProperties} />{t.label}
+              </button>
+            ))}
+          </div>
+          <div className="seg" role="radiogroup" aria-label="Light or dark">
+            {([['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']] as [Mode, string][]).map(([m, l]) => (
+              <button key={m} type="button" role="radio" aria-selected={profile.appearance.mode === m} aria-checked={profile.appearance.mode === m}
+                onClick={() => set(p => { p.appearance.mode = m; })}>{l}</button>
+            ))}
+          </div>
+          {profile.photo && <button type="button" className="link" style={{ alignSelf: 'flex-start' }} onClick={() => set(p => { p.photo = ''; })}>Remove profile photo</button>}
+        </Sheet>
+      )}
       {sheet === 'about' && <AboutSheet profile={profile} fallbackName={name} onSave={p => { saveProfile(p); setSheet(''); }} onClose={() => setSheet('')} />}
       {sheet === 'passport' && <PassportSheet profile={profile} onSave={p => { saveProfile(p); setSheet(''); toast('Passport saved.'); }} onClose={() => setSheet('')} />}
       {sheet === 'visa' && <VisaSheet onSave={v => { set(p => { p.visas.push(v); }); setSheet(''); }} onClose={() => setSheet('')} />}
