@@ -5,25 +5,24 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/app/providers';
 import {
-  alt, altP, backupText, balances, conv, curName, fmtD, grandTotal, isLocal, money, myStats, newId, otherCur,
-  settle, summaryText, symOf, type Trip,
+  alt, backupText, balances, categoryTotals, curName, expensesByDay, grandTotal, isLocal, money, myStats, newId, otherCur,
+  settle, summaryText, symOf, tripDates, tripDays, type Expense, type Trip,
 } from '@/lib/ledger';
+import { CATEGORIES, categoryOf, guessCategory, type CategoryId } from '@/lib/categories';
+import { countryName, flag, provinceName } from '@/lib/countries';
+import { CatIcon, Icon, ProvincePicker, Sheet } from './ui';
 
-const SYNC_TEXT: Record<string, string> = {
-  idle: '',
-  saving: 'Saving…',
-  saved: 'Saved',
-  offline: 'Offline · saved on this phone, syncs later',
-  error: 'Not saved',
-};
+const SYNC_TEXT: Record<string, string> = { idle: '', saving: 'Saving…', saved: 'Saved', offline: 'Offline · will sync', error: 'Not saved' };
+type Tab = 'overview' | 'expenses' | 'settle' | 'me';
 
 export default function TripLedger({ trip }: { trip: Trip }) {
   const { store, snap, toast } = useApp();
-  const router = useRouter();
   const T = trip;
   const L = isLocal(T);
   const V = T.view;
-  const fx = symOf(T, T.cur).trim();
+  const [tab, setTab] = useState<Tab>('overview');
+  const [sheet, setSheet] = useState<'' | 'expense' | 'settings' | 'payment'>('');
+  const [editId, setEditId] = useState<string | null>(null);
 
   const update = (fn: (t: Trip) => void) => {
     if (!store) return;
@@ -33,294 +32,95 @@ export default function TripLedger({ trip }: { trip: Trip }) {
     store.save(t);
   };
 
-  /* ----- exchange rate + converter ----- */
-  const [rateStr, setRateStr] = useState(String(T.rate));
-  const rateFocused = useRef(false);
-  useEffect(() => { if (!rateFocused.current) setRateStr(String(T.rate)); }, [T.rate]);
-  const [cvF, setCvF] = useState('100');
-  const [cvP, setCvP] = useState('');
-  const [cvLast, setCvLast] = useState<'F' | 'P'>('F');
-  useEffect(() => {
-    if (L) return;
-    const r = (n: number) => String(Math.round(n * 100) / 100);
-    if (cvLast === 'F') { const v = parseFloat(cvF); setCvP(v >= 0 ? r(v * T.rate) : ''); }
-    else { const v = parseFloat(cvP); setCvF(v >= 0 ? r(v / T.rate) : ''); }
-  }, [cvF, cvP, cvLast, T.rate, L]);
-
-  /* ----- people ----- */
-  const [memName, setMemName] = useState('');
-
-  /* ----- expense form ----- */
-  const [desc, setDesc] = useState('');
-  const [amt, setAmt] = useState('');
-  const [eCur, setECur] = useState(L ? 'PHP' : T.lastCur);
-  const [paid, setPaid] = useState(T.members.includes(T.me) ? T.me : T.members[0] || '');
-  const [split, setSplit] = useState<string[]>(T.members);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [eErr, setEErr] = useState('');
-  const prevMembers = useRef(T.members);
-  const formRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const added = T.members.filter(m => !prevMembers.current.includes(m));
-    prevMembers.current = T.members;
-    setSplit(s => [...s.filter(m => T.members.includes(m)), ...added.filter(m => !s.includes(m))]);
-    setPaid(p => (T.members.includes(p) ? p : T.members.includes(T.me) ? T.me : T.members[0] || ''));
-  }, [T.members, T.me]);
-
-  const a = parseFloat(amt);
-  const perHead = split.length && a > 0
-    ? `${money(T, a / split.length, eCur)} each${altP(T, a / split.length, eCur)}, split between ${split.length} ${split.length === 1 ? 'person' : 'people'}`
-    : split.length ? `${split.length} ${split.length === 1 ? 'person' : 'people'} splitting` : 'Pick at least one person.';
-
-  function resetForm() {
-    setEditing(null); setDesc(''); setAmt(''); setEErr(''); setSplit(T.members); setECur(L ? 'PHP' : T.lastCur);
-  }
-  function submitExpense(e: React.FormEvent) {
-    e.preventDefault();
-    const amount = Math.round(parseFloat(amt) * 100) / 100;
-    if (!T.members.length) return setEErr('Add people first.');
-    if (!(amount > 0)) return setEErr('Enter an amount greater than 0.');
-    if (!split.length) return setEErr('Pick at least one person to split with.');
-    const c = L ? 'PHP' : eCur;
-    const d = desc.trim() || 'Expense';
-    const ordered = T.members.filter(m => split.includes(m));
-    const wasEditing = editing;
-    update(t => {
-      if (wasEditing) {
-        const x = t.expenses.find(v => v.id === wasEditing);
-        if (x) Object.assign(x, { desc: d, amt: amount, cur: c, paid, split: ordered });
-      } else {
-        t.expenses.push({ id: newId(), desc: d, amt: amount, cur: c, paid, split: ordered, at: Date.now() });
-      }
-      t.lastCur = c;
-    });
-    resetForm();
-    toast(wasEditing ? 'Expense updated.' : 'Expense added.');
-  }
-  function startEdit(id: string) {
-    const x = T.expenses.find(v => v.id === id);
-    if (!x) return;
-    setEditing(id); setDesc(x.desc); setAmt(String(x.amt)); setPaid(x.paid); setECur(x.cur); setSplit(x.split); setEErr('');
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-  function removeExpense(id: string) {
-    update(t => { t.expenses = t.expenses.filter(x => x.id !== id); });
-    if (editing === id) resetForm();
-  }
-
-  /* ----- settle + payments ----- */
-  const transfers = settle(T);
-  const { b, paid: paidBy, owed, sent, recv } = balances(T);
-  const [pFrom, setPFrom] = useState(T.members[0] || '');
-  const [pTo, setPTo] = useState(T.members[1] || T.members[0] || '');
-  const [pAmt, setPAmt] = useState('');
-  const [pCur, setPCur] = useState(V);
-  const [pErr, setPErr] = useState('');
-  const effFrom = T.members.includes(pFrom) ? pFrom : T.members[0] || '';
-  const effTo = T.members.includes(pTo) ? pTo : T.members.find(m => m !== effFrom) || '';
-  function recordPayment(e: React.FormEvent) {
-    e.preventDefault();
-    const amount = Math.round(parseFloat(pAmt) * 100) / 100;
-    const from = effFrom, to = effTo;
-    if (!from || !to) return setPErr('Pick who paid and who received.');
-    if (from === to) return setPErr('Pick two different people.');
-    if (!(amount > 0)) return setPErr('Enter an amount greater than 0.');
-    setPErr('');
-    update(t => { t.payments.push({ id: newId(), from, to, amt: amount, cur: L ? 'PHP' : pCur, at: Date.now() }); });
-    setPAmt('');
-  }
-
-  /* ----- share, backup, delete ----- */
-  const [copyFallback, setCopyFallback] = useState('');
-  const [confirmDel, setConfirmDel] = useState(false);
-  async function copy(text: string, ok: string) {
-    try { await navigator.clipboard.writeText(text); toast(ok); setCopyFallback(''); }
-    catch { setCopyFallback(text); }
-  }
-  function deleteTrip() {
-    store?.remove(T.id);
-    toast('Trip deleted.');
-    router.replace('/');
-  }
-
+  const total = grandTotal(T);
   const me = T.members.includes(T.me) ? T.me : T.members[0] || '';
   const mine = me ? myStats(T, me) : null;
-  const total = grandTotal(T);
+  const days = tripDays(T);
+  const transfers = settle(T);
+  const place = L ? (T.provinces.length ? T.provinces.map(provinceName).slice(0, 3).join(', ') + (T.provinces.length > 3 ? ` +${T.provinces.length - 3}` : '') : 'Philippines') : countryName(T.countryCode) || T.country;
 
   return (
     <>
       <header className="topbar">
-        <Link className="back" href="/">‹ My trips</Link>
-        <span className="sync hint" aria-live="polite">{SYNC_TEXT[snap.sync]}</span>
+        <Link className="back" href="/"><Icon.back />Trips</Link>
+        <span className="sync" aria-live="polite">{SYNC_TEXT[snap.sync]}</span>
+        <button className="icon-btn" type="button" aria-label="Trip settings" onClick={() => setSheet('settings')}><Icon.gear /></button>
       </header>
 
-      <header>
-        <div className="trip">
-          <input type="text" id="tripName" aria-label="Trip name" value={T.name}
-            onChange={e => update(t => { t.name = e.target.value; })}
-            onBlur={e => { if (!e.target.value.trim()) update(t => { t.name = 'Untitled trip'; }); }} />
+      <section className="hero">
+        <div>
+          <p className="meta">{flag(T.countryCode)} {place} · {tripDates(T)}</p>
+          <h1 className="name" style={{ marginTop: 4 }}>{T.name}</h1>
         </div>
-        <p className="sub">{[T.country, L ? 'Local trip · pesos only' : `${T.cur} · ${fx}1 = ₱${T.rate}`].filter(Boolean).join(' · ')}</p>
-        <div className="total">
-          <span>Total spent <b>{money(T, total, V)}</b> <small>{T.expenses.length ? alt(T, total, V) : ''}</small></span>
-          <span>Expenses <b>{T.expenses.length}</b></span>
+        <div>
+          <div className="big">{money(T, total, V)}</div>
+          {!L && <div className="sub2">{alt(T, total, V)} · {symOf(T, T.cur).trim()}1 = ₱{T.rate}</div>}
         </div>
-      </header>
-
-      {!L && (
-        <section aria-labelledby="h-fx">
-          <h2 id="h-fx">Exchange rate</h2>
-          <div className="fx">
-            <div className="field">
-              <label className="label" htmlFor="rate">Rate</label>
-              <div className="ratebox"><span>{fx}1 = ₱</span>
-                <input type="number" id="rate" min="0" step="any" inputMode="decimal" value={rateStr}
-                  onFocus={() => { rateFocused.current = true; }}
-                  onBlur={() => { rateFocused.current = false; setRateStr(String(T.rate)); }}
-                  onChange={e => { setRateStr(e.target.value); const v = parseFloat(e.target.value); if (v > 0) update(t => { t.rate = v; }); }} />
-              </div>
-              <span className="hint">₱1 = {fx}{(1 / T.rate).toLocaleString('en-PH', { maximumFractionDigits: 4 })}</span>
-            </div>
-            <div className="field">
-              <span className="label">Quick converter</span>
-              <div className="conv">
-                <span className="cur">{fx}</span>
-                <input type="number" inputMode="decimal" aria-label={`Amount in ${T.cur}`} value={cvF} onChange={e => { setCvLast('F'); setCvF(e.target.value); }} />
-                <span className="eq">=</span><span className="cur">₱</span>
-                <input type="number" inputMode="decimal" aria-label="Amount in pesos" value={cvP} onChange={e => { setCvLast('P'); setCvP(e.target.value); }} />
-              </div>
-            </div>
-          </div>
-          <div className="headrow">
-            <span className="label">Show totals and payments in</span>
-            <span className="seg" role="radiogroup" aria-label="Currency for totals and payments">
-              {['PHP', T.cur].map(c => (
-                <label key={c} htmlFor={`v-${c}`}>
-                  <input type="radio" name="view" id={`v-${c}`} value={c} checked={V === c} onChange={() => { update(t => { t.view = c; }); setPCur(c); }} />
-                  {c === 'PHP' ? '₱ Peso' : fx}
-                </label>
-              ))}
-            </span>
-          </div>
-        </section>
-      )}
-
-      <section aria-labelledby="h-mem">
-        <h2 id="h-mem">People</h2>
-        <div className="chips">
-          {T.members.length ? T.members.map(m => (
-            <span className="chip" key={m}>{m}
-              <button type="button" aria-label={`Remove ${m}`} onClick={() => {
-                if (T.expenses.some(x => x.paid === m || x.split.includes(m)) || T.payments.some(p => p.from === m || p.to === m)) {
-                  setEErr(`Can't remove ${m} because they're part of an expense or payment. Edit or remove those first.`);
-                  return;
-                }
-                update(t => { t.members = t.members.filter(x => x !== m); });
-              }}>×</button>
-            </span>
-          )) : <span className="empty">No one added yet. Add names first.</span>}
+        <div className="hero-stats">
+          <div><div className="k">My share</div><div className="v">{mine ? money(T, (mine.own + mine.grp) / 100, V) : '—'}</div></div>
+          <div><div className="k">Per day</div><div className="v">{days ? money(T, total / days, V) : '—'}</div></div>
+          <div><div className="k">Expenses</div><div className="v">{T.expenses.length}</div></div>
         </div>
-        <form className="row" onSubmit={e => {
-          e.preventDefault();
-          const n = memName.trim();
-          setMemName('');
-          if (!n || T.members.some(m => m.toLowerCase() === n.toLowerCase())) return;
-          update(t => { t.members.push(n); });
-        }}>
-          <input type="text" placeholder="Name (e.g. Jessa)" aria-label="New person's name" value={memName} onChange={e => setMemName(e.target.value)} />
-          <button className="btn ghost" type="submit" style={{ flex: '0 0 auto' }}>Add</button>
-        </form>
       </section>
 
-      <section aria-labelledby="h-add" ref={formRef}>
-        <h2 id="h-add">{editing ? 'Edit expense' : 'New expense'}</h2>
-        <form className="stack" onSubmit={submitExpense}>
-          <div className="row">
-            <div className="field" style={{ flex: '2 1 220px' }}>
-              <label className="label" htmlFor="eDesc">What for</label>
-              <input type="text" id="eDesc" placeholder="e.g. Dinner, tickets, Grab" value={desc} onChange={e => setDesc(e.target.value)} />
+      <div className="tabs">
+        <div className="seg" role="tablist" aria-label="Trip sections">
+          {([['overview', 'Overview'], ['expenses', 'Expenses'], ['settle', 'Settle up'], ['me', 'Mine']] as const).map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setTab(k); window.scrollTo({ top: 0 }); }}>
+              {l}{k === 'settle' && transfers.length ? ` (${transfers.length})` : ''}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === 'overview' && <Overview T={T} />}
+      {tab === 'expenses' && <Expenses T={T} onOpen={id => { setEditId(id); setSheet('expense'); }} />}
+      {tab === 'settle' && <Settle T={T} update={update} onRecord={() => setSheet('payment')} />}
+      {tab === 'me' && <Mine T={T} me={me} update={update} />}
+
+      <div style={{ height: 70 }} />
+      <button className="fab" type="button" onClick={() => { setEditId(null); setSheet('expense'); }}><Icon.plus />Add expense</button>
+
+      {sheet === 'expense' && <ExpenseSheet T={T} editId={editId} update={update} onClose={() => setSheet('')} toast={toast} />}
+      {sheet === 'payment' && <PaymentSheet T={T} update={update} onClose={() => setSheet('')} />}
+      {sheet === 'settings' && <SettingsSheet T={T} update={update} onClose={() => setSheet('')} />}
+    </>
+  );
+}
+
+/* ---------- Overview ---------- */
+function Overview({ T }: { T: Trip }) {
+  const V = T.view;
+  const cats = categoryTotals(T);
+  const sum = cats.reduce((s, [, v]) => s + v, 0);
+  const { b, paid, owed, sent, recv } = balances(T);
+  return (
+    <>
+      <section className="card">
+        <h2>Where the money went</h2>
+        {sum ? (
+          <>
+            <div className="catbar" role="img" aria-label="Spending by category">
+              {cats.map(([id, v]) => <span key={id} style={{ width: `${(v / sum) * 100}%`, background: categoryOf(id).color }} />)}
             </div>
-            <div className="field" style={{ flex: '1 1 240px' }}>
-              <label className="label" htmlFor="eAmt">Amount</label>
-              <div className="amtrow">
-                {!L && (
-                  <span className="seg" role="radiogroup" aria-label="Expense currency">
-                    {[T.cur, 'PHP'].map(c => (
-                      <label key={c} htmlFor={`c-${c}`}>
-                        <input type="radio" name="eCur" id={`c-${c}`} value={c} checked={eCur === c} onChange={() => setECur(c)} />
-                        {c === 'PHP' ? '₱' : fx}
-                      </label>
-                    ))}
-                  </span>
-                )}
-                <input type="number" id="eAmt" min="0" step="0.01" inputMode="decimal" placeholder="0" value={amt} onChange={e => setAmt(e.target.value)} />
-              </div>
-            </div>
-          </div>
-          <div className="field" style={{ maxWidth: 320 }}>
-            <label className="label" htmlFor="ePaid">Paid by</label>
-            <select id="ePaid" value={paid} onChange={e => setPaid(e.target.value)}>
-              {T.members.map(m => <option key={m}>{m}</option>)}
-            </select>
-          </div>
-          <div className="field">
-            <div className="headrow">
-              <span className="label">Split between</span>
-              <span style={{ display: 'flex', gap: 4 }}>
-                <button type="button" className="icon" onClick={() => setSplit([paid])}>Just the payer</button>
-                <button type="button" className="icon" onClick={() => setSplit(T.members)}>Everyone</button>
-                <button type="button" className="icon" onClick={() => setSplit([])}>None</button>
-              </span>
-            </div>
-            <div className="split">
-              {T.members.map((m, i) => (
-                <label key={m} htmlFor={`sp${i}`}>
-                  <input type="checkbox" id={`sp${i}`} checked={split.includes(m)}
-                    onChange={e => setSplit(s => (e.target.checked ? [...s, m] : s.filter(x => x !== m)))} />
-                  {m}
-                </label>
+            <div className="list">
+              {cats.map(([id, v]) => (
+                <div className="item" key={id}>
+                  <span className="lead"><span className="dot" style={{ background: categoryOf(id).color }} /></span>
+                  <span className="t">{categoryOf(id).label}</span>
+                  <span className="s">{Math.round((v / sum) * 100)}% · {(n => `${n} expense${n === 1 ? '' : 's'}`)(T.expenses.filter(e => e.category === id).length)}</span>
+                  <span className="v">{money(T, v / 100, V)}<small>{alt(T, v / 100, V)}</small></span>
+                </div>
               ))}
             </div>
-            <span className="hint">{perHead}</span>
-          </div>
-          <p className="err" role="alert">{eErr}</p>
-          <div className="foot">
-            <button className="btn mango" type="submit">{editing ? 'Save changes' : 'Add expense'}</button>
-            {editing && <button className="btn ghost" type="button" onClick={resetForm}>Cancel</button>}
-          </div>
-        </form>
+          </>
+        ) : <p className="empty">No expenses yet. Tap “Add expense” to log the first one.</p>}
       </section>
 
-      <section aria-labelledby="h-list">
-        <h2 id="h-list">Expenses</h2>
-        <div className="list">
-          {T.expenses.length ? [...T.expenses].reverse().map(e => {
-            const all = e.split.length === T.members.length && T.members.every(m => e.split.includes(m));
-            const personal = e.split.length === 1 && e.split[0] === e.paid;
-            return (
-              <div className="exp" key={e.id}>
-                <div className="what">{e.desc}
-                  {personal ? <span className="tag self">personal</span> : !all && <span className="tag">{e.split.length} only</span>}
-                </div>
-                <div className="amt">{money(T, e.amt, e.cur)}<small>{alt(T, e.amt, e.cur)}</small></div>
-                <div className="act">
-                  <button type="button" className="icon" onClick={() => startEdit(e.id)}>Edit</button>
-                  <button type="button" className="icon" onClick={() => removeExpense(e.id)}>Remove</button>
-                </div>
-                <div className="meta">
-                  {e.at ? `${fmtD(e.at)} · ` : ''}Paid by {e.paid} · split: {all ? 'everyone' : e.split.join(', ')} ({money(T, e.amt / e.split.length, e.cur)} each)
-                </div>
-              </div>
-            );
-          }) : <p className="empty">No expenses yet. Use the form above to add one.</p>}
-        </div>
-      </section>
-
-      <section aria-labelledby="h-bal">
-        <h2 id="h-bal">Balances</h2>
+      <section className="card">
+        <h2>Balances</h2>
         <div className="bal">
-          {T.members.length ? T.members.map(m => {
+          {T.members.map(m => {
             const v = b[m] / 100;
             const cls = v > 0.004 ? 'pos' : v < -0.004 ? 'neg' : '';
             return (
@@ -328,118 +128,382 @@ export default function TripLedger({ trip }: { trip: Trip }) {
                 <span className="n">{m}</span>
                 <span className={`v ${cls}`}>{v > 0.004 ? '+' : ''}{money(T, v, V)}<small>{alt(T, v, V)}</small></span>
                 <span className="s">{v > 0.004 ? 'gets money back' : v < -0.004 ? 'owes' : 'settled'}</span>
-                <span className="s">Paid {money(T, paidBy[m] / 100, V)} · Share {money(T, owed[m] / 100, V)}</span>
-                {(sent[m] || recv[m]) ? <span className="s">Sent {money(T, sent[m] / 100, V)} · Received {money(T, recv[m] / 100, V)}</span> : null}
+                <span className="s">Paid {money(T, paid[m] / 100, V)} · Share {money(T, owed[m] / 100, V)}</span>
+                {(sent[m] || recv[m]) ? <span className="s">Sent {money(T, sent[m] / 100, V)} · Got {money(T, recv[m] / 100, V)}</span> : null}
               </div>
             );
-          }) : <p className="empty">No people yet.</p>}
+          })}
         </div>
       </section>
+      {!isLocal(T) && <Converter T={T} />}
+    </>
+  );
+}
 
-      <section aria-labelledby="h-me">
-        <div className="headrow">
-          <h2 id="h-me">My spending</h2>
-          <span className="mesel">
-            <label className="label" htmlFor="meSel">I am</label>
-            <select id="meSel" value={me} onChange={e => { const v = e.target.value; update(t => { t.me = v; }); setPaid(v); }}>
-              {T.members.map(m => <option key={m}>{m}</option>)}
-            </select>
-          </span>
-        </div>
-        <p className="hint" style={{ margin: 0 }}>Everything you spent on this trip: your personal expenses plus your share of split ones.</p>
-        {mine ? (
-          <>
-            <div className="mestats">
-              {([['My total spending', mine.own + mine.grp, 'main'], ['Personal', mine.own, ''], ['Share of splits', mine.grp, ''], ['Today', mine.td, '']] as const).map(([k, v, cls]) => (
-                <div className={`stat ${cls}`} key={k}><span className="k">{k}</span><span className="v">{money(T, v / 100, V)}</span><small>{alt(T, v / 100, V)}</small></div>
-              ))}
-            </div>
+function Converter({ T }: { T: Trip }) {
+  const [f, setF] = useState('100');
+  const [p, setP] = useState(String(Math.round(100 * T.rate * 100) / 100));
+  const r = (n: number) => String(Math.round(n * 100) / 100);
+  return (
+    <section className="card">
+      <h2>Quick converter</h2>
+      <div className="conv">
+        <span className="cur">{symOf(T, T.cur).trim()}</span>
+        <input type="number" inputMode="decimal" aria-label={`Amount in ${T.cur}`} value={f} onChange={e => { setF(e.target.value); const v = parseFloat(e.target.value); setP(v >= 0 ? r(v * T.rate) : ''); }} />
+        <span className="muted">=</span><span className="cur">₱</span>
+        <input type="number" inputMode="decimal" aria-label="Amount in pesos" value={p} onChange={e => { setP(e.target.value); const v = parseFloat(e.target.value); setF(v >= 0 ? r(v / T.rate) : ''); }} />
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Expenses ---------- */
+function Expenses({ T, onOpen }: { T: Trip; onOpen: (id: string) => void }) {
+  const V = T.view;
+  const [cat, setCat] = useState<string>('all');
+  const groups = expensesByDay({ ...T, expenses: cat === 'all' ? T.expenses : T.expenses.filter(e => e.category === cat) });
+  if (!T.expenses.length) return <div className="emptybox"><b>No expenses yet</b><span>Tap “Add expense” to log the first one.</span></div>;
+  return (
+    <section className="stack" style={{ gap: 4 }}>
+      <div className="chips" style={{ flexWrap: 'nowrap', overflowX: 'auto', paddingBottom: 4 }}>
+        <button type="button" className="pick" aria-pressed={cat === 'all'} onClick={() => setCat('all')}>All</button>
+        {CATEGORIES.filter(c => T.expenses.some(e => e.category === c.id)).map(c => (
+          <button key={c.id} type="button" className="pick" aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>
+            <span className="dot" style={{ background: c.color }} />{c.label}</button>
+        ))}
+      </div>
+      {groups.map(g => (
+        <div key={g.key}>
+          <div className="daylabel"><span>{g.label}</span><span className="num">{money(T, g.total / 100, V)}</span></div>
+          <div className="card" style={{ paddingBlock: 2 }}>
             <div className="list">
-              {mine.rows.length ? mine.rows.map(({ e, mine: m, solo }) => (
-                <div className="mrow" key={e.id}>
-                  <div className="what">{e.desc}{solo && <span className="tag self">personal</span>}</div>
-                  <div className="amt">{money(T, m / 100, V)}<small>{alt(T, m / 100, V)}</small></div>
-                  <div className="meta">{[e.at ? fmtD(e.at) : '', solo ? money(T, e.amt, e.cur) : `my share of ${money(T, e.amt, e.cur)}, split ${e.split.length} ways`].filter(Boolean).join(' · ')}</div>
-                </div>
-              )) : <p className="empty">No expenses for {me} yet.</p>}
+              {g.items.map(e => <ExpenseRow key={e.id} T={T} e={e} onOpen={onOpen} />)}
             </div>
-          </>
-        ) : <p className="empty">Add people first.</p>}
-      </section>
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
 
-      <section aria-labelledby="h-set">
-        <h2 id="h-set">Settle up</h2>
-        <p className="hint" style={{ margin: 0 }}>
-          Each person pays only the people they owe.{!L && ` Shown in ${curName(T, V)}, with the ${curName(T, otherCur(T, V))} equivalent.`}
-        </p>
-        <div className="settle">
-          {transfers.length ? transfers.map(([f, to, c]) => (
+function ExpenseRow({ T, e, onOpen }: { T: Trip; e: Expense; onOpen: (id: string) => void }) {
+  const all = e.split.length === T.members.length && T.members.every(m => e.split.includes(m));
+  const personal = e.split.length === 1 && e.split[0] === e.paid;
+  const c = categoryOf(e.category);
+  return (
+    <button type="button" className="item btnlike" onClick={() => onOpen(e.id)}>
+      <span className="lead"><CatIcon id={c.id} color={c.color} /></span>
+      <span className="t">{e.desc}{personal ? <span className="tag self">personal</span> : !all ? <span className="tag">{e.split.length} only</span> : null}</span>
+      <span className="s">{e.paid} paid · {personal ? 'just them' : all ? 'everyone' : e.split.join(', ')}</span>
+      <span className="v">{money(T, e.amt, e.cur)}<small>{alt(T, e.amt, e.cur)}</small></span>
+    </button>
+  );
+}
+
+/* ---------- Settle up ---------- */
+function Settle({ T, update, onRecord }: { T: Trip; update: (fn: (t: Trip) => void) => void; onRecord: () => void }) {
+  const V = T.view;
+  const { toast } = useApp();
+  const t = settle(T);
+  return (
+    <>
+      <section className="card">
+        <div className="between"><h2>Who pays whom</h2></div>
+        <p className="hint">Each person pays only the people they owe.{!isLocal(T) && ` Shown in ${curName(T, V)}.`}</p>
+        <div className="stack" style={{ gap: 8 }}>
+          {t.length ? t.map(([f, to, c]) => (
             <div className="pay" key={f + '>' + to}>
-              <span className="who">{f}</span><span className="arrow">pays</span><span className="who">{to}</span>
+              <span className="who">{f}</span><span className="arrow">→</span><span className="who">{to}</span>
               <span className="v">{money(T, c / 100, V)}<small>{alt(T, c / 100, V)}</small></span>
-              <button type="button" className="btn ghost sm" onClick={() => {
-                update(t => { t.payments.push({ id: newId(), from: f, to, amt: c / 100, cur: V, at: Date.now() }); });
+              <button type="button" className="btn sm" onClick={() => {
+                update(x => { x.payments.push({ id: newId(), from: f, to, amt: c / 100, cur: V, at: Date.now() }); });
                 toast(`Recorded: ${f} paid ${to}.`);
               }}>Mark paid</button>
             </div>
-          )) : <p className="empty">{T.expenses.length ? 'Everyone is settled. No payments needed.' : 'Add expenses to see who owes whom.'}</p>}
+          )) : <p className="empty">{T.expenses.length ? 'Everyone is settled. Nothing to pay.' : 'Add expenses to see who owes whom.'}</p>}
         </div>
-        <div className="field" style={{ marginTop: 6 }}>
-          <span className="label">Payments made</span>
-          <div className="list">
-            {T.payments.length ? [...T.payments].reverse().map(p => (
-              <div className="mrow" key={p.id}>
-                <div className="what">{p.from} → {p.to}</div>
-                <div className="amt">{money(T, p.amt, p.cur)}<small>{alt(T, p.amt, p.cur)}</small></div>
-                <div className="meta">{p.at ? `${fmtD(p.at)} · ` : ''}
-                  <button type="button" className="icon" style={{ padding: '0 4px' }} onClick={() => update(t => { t.payments = t.payments.filter(x => x.id !== p.id); })}>Undo</button>
-                </div>
-              </div>
-            )) : <p className="empty">No payments recorded yet.</p>}
-          </div>
-        </div>
-        <form className="row" onSubmit={recordPayment} aria-label="Record a payment">
-          <div className="field"><label className="label" htmlFor="pFrom">From</label>
-            <select id="pFrom" value={effFrom} onChange={e => setPFrom(e.target.value)}>{T.members.map(m => <option key={m}>{m}</option>)}</select></div>
-          <div className="field"><label className="label" htmlFor="pTo">To</label>
-            <select id="pTo" value={effTo} onChange={e => setPTo(e.target.value)}>{T.members.map(m => <option key={m}>{m}</option>)}</select></div>
-          <div className="field"><label className="label" htmlFor="pAmt">Amount</label>
-            <div className="amtrow">
-              {!L && (
-                <select aria-label="Payment currency" value={pCur} onChange={e => setPCur(e.target.value)}>
-                  <option value="PHP">₱</option><option value={T.cur}>{fx}</option>
-                </select>
-              )}
-              <input type="number" id="pAmt" min="0" step="0.01" inputMode="decimal" placeholder="0" value={pAmt} onChange={e => setPAmt(e.target.value)} />
-            </div>
-          </div>
-          <button className="btn ghost" type="submit" style={{ flex: '0 0 auto' }}>Record payment</button>
-        </form>
-        <p className="err" role="alert">{pErr}</p>
       </section>
-
-      <section aria-labelledby="h-opt">
-        <h2 id="h-opt">Share and back up</h2>
-        <div className="foot">
-          <button className="btn ghost" type="button" onClick={() => copy(summaryText(T), 'Summary copied. Paste it in your group chat.')}>Copy summary</button>
-          <button className="btn ghost" type="button" onClick={() => copy(backupText(T), 'Backup data copied.')}>Copy backup data</button>
+      <section className="card">
+        <div className="between"><h2>Payments made</h2><button type="button" className="btn soft sm" onClick={onRecord}>Record payment</button></div>
+        <div className="list">
+          {T.payments.length ? [...T.payments].reverse().map(p => (
+            <div className="item" key={p.id}>
+              <span className="lead" />
+              <span className="t">{p.from} → {p.to}</span>
+              <span className="s">{p.at ? new Date(p.at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) + ' · ' : ''}
+                <button type="button" className="link" style={{ fontSize: 13 }} onClick={() => update(x => { x.payments = x.payments.filter(y => y.id !== p.id); })}>Undo</button></span>
+              <span className="v">{money(T, p.amt, p.cur)}<small>{alt(T, p.amt, p.cur)}</small></span>
+            </div>
+          )) : <p className="empty">No payments recorded yet. Tap “Mark paid” when someone pays.</p>}
         </div>
-        {copyFallback && (
-          <div className="field">
-            <span className="hint">Select and copy the text below:</span>
-            <textarea rows={6} readOnly value={copyFallback} onFocus={e => e.target.select()} />
-          </div>
-        )}
-        {confirmDel ? (
-          <div className="confirm">
-            <span>Delete &quot;{T.name}&quot; and all its expenses? This can&apos;t be undone.</span>
-            <button className="btn danger" type="button" onClick={deleteTrip}>Yes, delete trip</button>
-            <button className="btn ghost" type="button" onClick={() => setConfirmDel(false)}>Cancel</button>
-          </div>
-        ) : (
-          <button className="link" style={{ color: 'var(--owe)', alignSelf: 'flex-start' }} type="button" onClick={() => setConfirmDel(true)}>Delete this trip</button>
-        )}
       </section>
     </>
+  );
+}
+
+/* ---------- Mine ---------- */
+function Mine({ T, me, update }: { T: Trip; me: string; update: (fn: (t: Trip) => void) => void }) {
+  const V = T.view;
+  const s = me ? myStats(T, me) : null;
+  return (
+    <>
+      <section className="card">
+        <div className="between">
+          <h2>My spending</h2>
+          <select aria-label="I am" value={me} style={{ width: 'auto' }} onChange={e => { const v = e.target.value; update(t => { t.me = v; }); }}>
+            {T.members.map(m => <option key={m}>{m}</option>)}
+          </select>
+        </div>
+        {s && (
+          <div className="stats" style={{ gridTemplateColumns: 'repeat(2,1fr)' }}>
+            {([['Total', s.own + s.grp, 'hl'], ['Today', s.td, ''], ['Personal', s.own, ''], ['Share of splits', s.grp, '']] as const).map(([k, v, cls]) => (
+              <div className={`stat ${cls}`} key={k}><span className="k">{k}</span><span className="v sm">{money(T, v / 100, V)}</span><small>{alt(T, v / 100, V)}</small></div>
+            ))}
+          </div>
+        )}
+      </section>
+      {s && s.rows.length > 0 && (
+        <section className="card" style={{ paddingBlock: 4 }}>
+          <div className="list">
+            {s.rows.map(({ e, mine, solo }) => {
+              const c = categoryOf(e.category);
+              return (
+                <div className="item" key={e.id}>
+                  <span className="lead"><CatIcon id={c.id} color={c.color} /></span>
+                  <span className="t">{e.desc}{solo && <span className="tag self">personal</span>}</span>
+                  <span className="s">{[e.at ? new Date(e.at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) : '', solo ? '' : `share of ${money(T, e.amt, e.cur)} ÷ ${e.split.length}`].filter(Boolean).join(' · ')}</span>
+                  <span className="v">{money(T, mine / 100, V)}<small>{alt(T, mine / 100, V)}</small></span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+/* ---------- Add / edit expense ---------- */
+function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: string | null; update: (fn: (t: Trip) => void) => void; onClose: () => void; toast: (m: string) => void }) {
+  const L = isLocal(T);
+  const x = editId ? T.expenses.find(e => e.id === editId) : undefined;
+  const [desc, setDesc] = useState(x?.desc ?? '');
+  const [amt, setAmt] = useState(x ? String(x.amt) : '');
+  const [cur, setCur] = useState(x?.cur ?? (L ? 'PHP' : T.lastCur));
+  const [paid, setPaid] = useState(x?.paid ?? (T.members.includes(T.me) ? T.me : T.members[0] || ''));
+  const [split, setSplit] = useState<string[]>(x?.split ?? T.members);
+  const [cat, setCat] = useState<CategoryId>(x?.category ?? 'food');
+  const [catTouched, setCatTouched] = useState(!!x);
+  const [err, setErr] = useState('');
+  const [confirmDel, setConfirmDel] = useState(false);
+  const amtRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (!x) amtRef.current?.focus(); }, [x]);
+
+  const a = parseFloat(amt);
+  const each = split.length && a > 0 ? a / split.length : 0;
+
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    const amount = Math.round(a * 100) / 100;
+    if (!T.members.length) return setErr('Add people first (trip settings).');
+    if (!(amount > 0)) return setErr('Enter an amount greater than 0.');
+    if (!split.length) return setErr('Pick at least one person to split with.');
+    const d = desc.trim() || categoryOf(cat).label;
+    const ordered = T.members.filter(m => split.includes(m));
+    const c = L ? 'PHP' : cur;
+    update(t => {
+      if (x) { const y = t.expenses.find(v => v.id === x.id); if (y) Object.assign(y, { desc: d, amt: amount, cur: c, paid, split: ordered, category: cat }); }
+      else t.expenses.push({ id: newId(), desc: d, amt: amount, cur: c, paid, split: ordered, at: Date.now(), category: cat });
+      t.lastCur = c;
+    });
+    toast(x ? 'Expense updated.' : 'Expense added.');
+    onClose();
+  }
+
+  return (
+    <Sheet title={x ? 'Edit expense' : 'Add expense'} onClose={onClose}>
+      <form className="stack" onSubmit={save}>
+        <div className="amtrow">
+          {!L && (
+            <div className="seg inline" role="radiogroup" aria-label="Currency">
+              {[T.cur, 'PHP'].map(c => (
+                <label key={c}><input type="radio" name="eCur" value={c} checked={cur === c} onChange={() => setCur(c)} />{c === 'PHP' ? '₱' : symOf(T, T.cur).trim()}</label>
+              ))}
+            </div>
+          )}
+          <input ref={amtRef} type="number" min="0" step="0.01" inputMode="decimal" placeholder="0" aria-label="Amount" value={amt} onChange={e => setAmt(e.target.value)} />
+        </div>
+        {!L && a > 0 && <p className="hint" style={{ marginTop: -6 }}>{alt(T, a, cur)}</p>}
+        <div className="field">
+          <label className="label" htmlFor="eDesc">What for</label>
+          <input type="text" id="eDesc" placeholder="e.g. Dinner, tickets, Grab" value={desc}
+            onChange={e => { setDesc(e.target.value); if (!catTouched) { const g = guessCategory(e.target.value); if (g !== 'other') setCat(g); } }} />
+        </div>
+        <div className="field">
+          <span className="label">Category</span>
+          <div className="chips">
+            {CATEGORIES.map(c => (
+              <button key={c.id} type="button" className="pick" aria-pressed={cat === c.id} onClick={() => { setCat(c.id); setCatTouched(true); }}>
+                <span className="dot" style={{ background: c.color }} />{c.label}</button>
+            ))}
+          </div>
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="ePaid">Paid by</label>
+          <select id="ePaid" value={paid} onChange={e => setPaid(e.target.value)}>{T.members.map(m => <option key={m}>{m}</option>)}</select>
+        </div>
+        <div className="field">
+          <div className="between"><span className="label">Split between</span>
+            <span className="foot" style={{ gap: 2 }}>
+              <button type="button" className="link" onClick={() => setSplit([paid])}>Just payer</button>
+              <span className="muted">·</span>
+              <button type="button" className="link" onClick={() => setSplit(T.members)}>Everyone</button>
+            </span></div>
+          <div className="chips">
+            {T.members.map(m => (
+              <button key={m} type="button" className="pick" aria-pressed={split.includes(m)} onClick={() => setSplit(s => (s.includes(m) ? s.filter(y => y !== m) : [...s, m]))}>{m}</button>
+            ))}
+          </div>
+          <span className="hint">{each ? `${money(T, each, cur)} each, split between ${split.length}` : split.length ? `${split.length} ${split.length === 1 ? 'person' : 'people'}` : 'Pick at least one person.'}</span>
+        </div>
+        <p className="err" role="alert">{err}</p>
+        <button className="btn mango block" type="submit">{x ? 'Save changes' : 'Add expense'}</button>
+        {x && (confirmDel ? (
+          <div className="foot"><span className="small">Delete this expense?</span>
+            <button type="button" className="btn danger sm" onClick={() => { update(t => { t.expenses = t.expenses.filter(e => e.id !== x.id); }); toast('Expense deleted.'); onClose(); }}>Delete</button>
+            <button type="button" className="btn ghost sm" onClick={() => setConfirmDel(false)}>Cancel</button></div>
+        ) : <button type="button" className="link" style={{ color: 'var(--owe)', alignSelf: 'center' }} onClick={() => setConfirmDel(true)}>Delete expense</button>)}
+      </form>
+    </Sheet>
+  );
+}
+
+/* ---------- Record payment ---------- */
+function PaymentSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip) => void) => void; onClose: () => void }) {
+  const [from, setFrom] = useState(T.members[0] || '');
+  const [to, setTo] = useState(T.members[1] || '');
+  const [amt, setAmt] = useState('');
+  const [cur, setCur] = useState(T.view);
+  const [err, setErr] = useState('');
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    const a = Math.round(parseFloat(amt) * 100) / 100;
+    if (from === to) return setErr('Pick two different people.');
+    if (!(a > 0)) return setErr('Enter an amount greater than 0.');
+    update(t => { t.payments.push({ id: newId(), from, to, amt: a, cur: isLocal(T) ? 'PHP' : cur, at: Date.now() }); });
+    onClose();
+  }
+  return (
+    <Sheet title="Record a payment" onClose={onClose}>
+      <form className="stack" onSubmit={save}>
+        <p className="hint">For partial payments or payments in another currency. Full payments: use “Mark paid”.</p>
+        <div className="row">
+          <div className="field"><label className="label" htmlFor="pFrom">From</label><select id="pFrom" value={from} onChange={e => setFrom(e.target.value)}>{T.members.map(m => <option key={m}>{m}</option>)}</select></div>
+          <div className="field"><label className="label" htmlFor="pTo">To</label><select id="pTo" value={to} onChange={e => setTo(e.target.value)}>{T.members.map(m => <option key={m}>{m}</option>)}</select></div>
+        </div>
+        <div className="amtrow">
+          {!isLocal(T) && <select aria-label="Currency" value={cur} onChange={e => setCur(e.target.value)}><option value="PHP">₱</option><option value={T.cur}>{symOf(T, T.cur).trim()}</option></select>}
+          <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="0" aria-label="Amount" value={amt} onChange={e => setAmt(e.target.value)} />
+        </div>
+        <p className="err" role="alert">{err}</p>
+        <button className="btn block" type="submit">Record payment</button>
+      </form>
+    </Sheet>
+  );
+}
+
+/* ---------- Trip settings ---------- */
+function SettingsSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip) => void) => void; onClose: () => void }) {
+  const { store, toast } = useApp();
+  const router = useRouter();
+  const L = isLocal(T);
+  const [rateStr, setRateStr] = useState(String(T.rate));
+  const [newMember, setNewMember] = useState('');
+  const [memErr, setMemErr] = useState('');
+  const [provOpen, setProvOpen] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
+  const [copyFallback, setCopyFallback] = useState('');
+  const [rateNote, setRateNote] = useState('');
+
+  async function copy(text: string, ok: string) {
+    try { await navigator.clipboard.writeText(text); toast(ok); setCopyFallback(''); } catch { setCopyFallback(text); }
+  }
+  async function liveRate() {
+    setRateNote('Getting today’s rate…');
+    try {
+      const j = await (await fetch(`/api/rate?cur=${T.cur}`)).json();
+      if (typeof j.rate !== 'number') throw new Error();
+      const v = +j.rate.toFixed(j.rate < 0.1 ? 6 : 4);
+      setRateStr(String(v)); update(t => { t.rate = v; }); setRateNote(`Updated to today's rate (${j.date || 'latest'}).`);
+    } catch { setRateNote('Couldn’t get today’s rate. Check your connection.'); }
+  }
+
+  return (
+    <Sheet title="Trip settings" onClose={onClose}>
+      <div className="field"><label className="label" htmlFor="sName">Trip name</label>
+        <input type="text" id="sName" value={T.name} onChange={e => update(t => { t.name = e.target.value; })} onBlur={e => { if (!e.target.value.trim()) update(t => { t.name = 'Untitled trip'; }); }} /></div>
+      <div className="row">
+        <div className="field"><label className="label" htmlFor="sStart">Start</label><input type="date" id="sStart" value={T.startDate} onChange={e => update(t => { t.startDate = e.target.value; if (!t.endDate || t.endDate < t.startDate) t.endDate = t.startDate; })} /></div>
+        <div className="field"><label className="label" htmlFor="sEnd">End</label><input type="date" id="sEnd" value={T.endDate} min={T.startDate || undefined} onChange={e => update(t => { t.endDate = e.target.value; })} /></div>
+      </div>
+
+      {L ? (
+        <div className="field"><span className="label">Provinces visited</span>
+          <div className="chips">
+            {T.provinces.map(p => <span className="chip" key={p}>{provinceName(p)}<button type="button" aria-label={`Remove ${provinceName(p)}`} onClick={() => update(t => { t.provinces = t.provinces.filter(x => x !== p); })}>×</button></span>)}
+            <button type="button" className="pick" onClick={() => setProvOpen(true)}>+ Add province</button>
+          </div></div>
+      ) : (
+        <div className="field"><label className="label" htmlFor="sRate">Exchange rate</label>
+          <div className="ratebox"><span>{symOf(T, T.cur).trim()}1 = ₱</span>
+            <input type="number" id="sRate" min="0" step="any" inputMode="decimal" value={rateStr}
+              onChange={e => { setRateStr(e.target.value); const v = parseFloat(e.target.value); if (v > 0) update(t => { t.rate = v; }); }} />
+            <button type="button" className="btn soft sm" onClick={liveRate}>Today&apos;s rate</button></div>
+          <span className="hint">{rateNote || 'All amounts recalculate when you change it. Use your card or money changer rate for exact totals.'}</span>
+          <div className="between" style={{ marginTop: 6 }}><span className="label">Show totals in</span>
+            <div className="seg inline" role="radiogroup" aria-label="Show totals in">
+              {['PHP', T.cur].map(c => <label key={c}><input type="radio" name="sView" checked={T.view === c} onChange={() => update(t => { t.view = c; })} />{c === 'PHP' ? '₱ Peso' : symOf(T, T.cur).trim()}</label>)}
+            </div></div>
+        </div>
+      )}
+
+      <div className="field"><span className="label">People</span>
+        <div className="chips">
+          {T.members.map(m => (
+            <span className="chip" key={m}>{m}
+              <button type="button" aria-label={`Remove ${m}`} onClick={() => {
+                if (T.expenses.some(x => x.paid === m || x.split.includes(m)) || T.payments.some(p => p.from === m || p.to === m)) { setMemErr(`${m} is part of an expense or payment. Edit those first.`); return; }
+                update(t => { t.members = t.members.filter(x => x !== m); });
+              }}>×</button></span>
+          ))}
+        </div>
+        <form className="row" style={{ alignItems: 'center' }} onSubmit={e => {
+          e.preventDefault(); const n = newMember.trim(); setNewMember(''); setMemErr('');
+          if (!n || T.members.some(m => m.toLowerCase() === n.toLowerCase())) return;
+          update(t => { t.members.push(n); });
+        }}>
+          <input type="text" placeholder="Add a person" aria-label="New person's name" value={newMember} onChange={e => setNewMember(e.target.value)} />
+          <button className="btn ghost" type="submit" style={{ flex: '0 0 auto' }}>Add</button>
+        </form>
+        <p className="err">{memErr}</p>
+      </div>
+
+      <div className="field"><span className="label">Share and back up</span>
+        <div className="foot">
+          <button className="btn ghost sm" type="button" onClick={() => copy(summaryText(T), 'Summary copied. Paste it in your group chat.')}>Copy summary</button>
+          <button className="btn ghost sm" type="button" onClick={() => copy(backupText(T), 'Backup data copied.')}>Copy backup data</button>
+        </div>
+        {copyFallback && <textarea rows={5} readOnly value={copyFallback} onFocus={e => e.target.select()} aria-label="Text to copy" />}
+      </div>
+
+      {confirmDel ? (
+        <div className="alert bad"><span><b>Delete “{T.name}”?</b>All its expenses and payments are removed. This can&apos;t be undone.
+          <span className="foot" style={{ marginTop: 8 }}>
+            <button className="btn danger sm" type="button" onClick={() => { store?.remove(T.id); toast('Trip deleted.'); router.replace('/'); }}>Delete trip</button>
+            <button className="btn ghost sm" type="button" onClick={() => setConfirmDel(false)}>Cancel</button></span></span></div>
+      ) : <button className="link" type="button" style={{ color: 'var(--owe)', alignSelf: 'flex-start' }} onClick={() => setConfirmDel(true)}>Delete this trip</button>}
+
+      {provOpen && <ProvincePicker value={T.provinces} onClose={() => setProvOpen(false)} onToggle={p => update(t => { t.provinces = t.provinces.includes(p) ? t.provinces.filter(x => x !== p) : [...t.provinces, p]; })} />}
+    </Sheet>
   );
 }

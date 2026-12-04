@@ -7,7 +7,11 @@ Split trip expenses with friends and keep a history of every trip. Built with Ne
 - **Currencies:** pick a destination and the currency and starting exchange rate are filled in. You can edit them per trip. **Local** trips use pesos only, and **Other country** lets you enter any currency.
 - **Splitting:** split with everyone or some people, add personal expenses, see My spending, and use Settle up (each person pays only the people they owe) with Mark paid.
 - **Installs like an app (PWA) and works offline.** Changes save to the phone first and sync when the connection is back.
-- **Import:** Copy backup data from the old Claude calculator, then paste it under "Import a trip from a backup".
+- **Profile:** passport (with a 6-month validity warning), visas, emergency contact.
+- **Travel map:** world map and a Philippine province map, colored by how many trips you made there. Tap a place to mark it as visited before.
+- **Categories:** food, transport, lodging, activities, shopping, other, with a breakdown per trip.
+- **Live exchange rates** for new trips (`/api/rate`, rates by ExchangeRate-API), editable per trip.
+- **Import:** Copy backup data from the old Claude calculator, then paste it under **New trip → Import backup**.
 
 ## Stack
 
@@ -42,6 +46,7 @@ supabase/migrations/    Database table + RLS policies
 1. Create a project at **supabase.com**. Pick a region near you, e.g. **Southeast Asia (Singapore)**.
 2. Go to **SQL Editor → New query**, paste [`supabase/migrations/0001_trips.sql`](supabase/migrations/0001_trips.sql), and click **Run**.
    This creates the `trips` table, turns on Row Level Security (each user sees only their own rows), and enables realtime.
+   Then run [`supabase/migrations/0002_profiles.sql`](supabase/migrations/0002_profiles.sql) the same way. It creates the private `profiles` table (passport, visas, emergency contact, places visited).
 3. Go to **Project Settings → API** (or click **Connect**) and copy the **Project URL** and the **publishable key** (or legacy **anon** key).
 
 ### 2. Local development

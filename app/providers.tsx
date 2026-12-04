@@ -1,10 +1,12 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { createClient, supabaseConfigured } from '@/lib/supabase/client';
 import { TripStore, type StoreSnapshot } from '@/lib/store';
+import { EMPTY_PROFILE, ProfileStore, type Profile, type ProfileSnap } from '@/lib/profile';
+import BottomNav from '@/components/BottomNav';
 
 interface AppCtx {
   sb: SupabaseClient | null;
@@ -12,26 +14,34 @@ interface AppCtx {
   user: User | null | undefined;
   store: TripStore | null;
   snap: StoreSnapshot;
+  profile: Profile;
+  profileSnap: ProfileSnap;
+  saveProfile: (p: Profile) => void;
   toast: (msg: string) => void;
   signOut: () => Promise<void>;
 }
 
 const EMPTY: StoreSnapshot = { trips: {}, loaded: false, sync: 'idle', error: '' };
+const EMPTY_P: ProfileSnap = { profile: EMPTY_PROFILE, loaded: false, sync: 'idle' };
 const Ctx = createContext<AppCtx | null>(null);
 const noopSub = () => () => {};
 
+const NAV_PAGES = ['/', '/map', '/profile', '/new'];
+
 export function Providers({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const sb = useMemo(() => (supabaseConfigured ? createClient() : null), []);
   const [user, setUser] = useState<User | null | undefined>(supabaseConfigured ? undefined : null);
   const [store, setStore] = useState<TripStore | null>(null);
+  const [pstore, setPstore] = useState<ProfileStore | null>(null);
   const [msg, setMsg] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const toast = useCallback((m: string) => {
     setMsg(m);
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setMsg(''), 4000);
+    timer.current = setTimeout(() => setMsg(''), 3500);
   }, []);
 
   useEffect(() => {
@@ -46,25 +56,34 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   const uid = user?.id;
   useEffect(() => {
-    if (!sb || !uid) { setStore(null); return; }
+    if (!sb || !uid) { setStore(null); setPstore(null); return; }
     const s = new TripStore(sb, uid);
     s.start();
     setStore(s);
-    return () => s.stop();
+    const p = new ProfileStore(sb, uid);
+    void p.load();
+    setPstore(p);
+    const onOnline = () => { void p.push(); };
+    window.addEventListener('online', onOnline);
+    return () => { s.stop(); window.removeEventListener('online', onOnline); };
   }, [sb, uid]);
 
   const snap = useSyncExternalStore(store ? store.subscribe : noopSub, store ? store.getSnapshot : () => EMPTY, () => EMPTY);
+  const profileSnap = useSyncExternalStore(pstore ? pstore.subscribe : noopSub, pstore ? pstore.getSnapshot : () => EMPTY_P, () => EMPTY_P);
 
   useEffect(() => {
     if (snap.sync === 'error' && snap.error) toast('Not saved: ' + snap.error);
   }, [snap.sync, snap.error, toast]);
 
+  const saveProfile = useCallback((p: Profile) => pstore?.save(p), [pstore]);
+
   const signOut = useCallback(async () => {
     if (!sb) return;
     if (store) { await store.flushNow(); store.clearCache(); }
+    if (pstore) { await pstore.push(); pstore.clearCache(); }
     await sb.auth.signOut();
     router.replace('/login');
-  }, [sb, store, router]);
+  }, [sb, store, pstore, router]);
 
   useEffect(() => {
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
@@ -72,9 +91,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const showNav = !!user && NAV_PAGES.includes(pathname);
+
   return (
-    <Ctx.Provider value={{ sb, user, store, snap, toast, signOut }}>
-      {children}
+    <Ctx.Provider value={{ sb, user, store, snap, profile: profileSnap.profile, profileSnap, saveProfile, toast, signOut }}>
+      <main className={`wrap ${showNav ? 'has-nav' : ''}`}>{children}</main>
+      {showNav && <BottomNav />}
       {msg && <div className="toast" role="status">{msg}</div>}
     </Ctx.Provider>
   );
@@ -94,4 +116,11 @@ export function useRequireUser() {
     if (user === null && supabaseConfigured) router.replace('/login');
   }, [user, router]);
   return user;
+}
+
+/** First name to greet the user with. */
+export function useFirstName() {
+  const { user, profile } = useApp();
+  const n = profile.displayName || String(user?.user_metadata?.full_name || user?.user_metadata?.name || '');
+  return n.split(' ')[0] || '';
 }

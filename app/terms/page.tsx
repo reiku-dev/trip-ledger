@@ -4,9 +4,9 @@ export const metadata = { title: 'Terms of Service · Trip Ledger' };
 
 export default function TermsPage() {
   return (
-    <section className="stack" style={{ lineHeight: 1.6 }}>
+    <section className="card stack prose">
       <Link className="back" href="/">‹ Trip Ledger</Link>
-      <h1 className="h1">Terms of Service</h1>
+      <h1>Terms of Service</h1>
       <p className="hint">Last updated December 4, 2026</p>
       <p>Trip Ledger is a free personal tool for splitting trip expenses among friends. By using it you agree to these terms.</p>
       <h2>Use of the app</h2>

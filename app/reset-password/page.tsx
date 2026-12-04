@@ -23,7 +23,7 @@ export default function ResetPasswordPage() {
 
   if (!user) return <p className="empty center">Loading…</p>;
   return (
-    <section className="authbox">
+    <section className="authbox card">
       <h2>Set a new password</h2>
       <form className="stack" onSubmit={submit}>
         <div className="field">

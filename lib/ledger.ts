@@ -1,4 +1,6 @@
 // Trip data shape and all money math. Pure functions, no React or Supabase.
+import { guessCategory, isCategory, type CategoryId } from './categories';
+import { countryCodeFromName } from './countries';
 
 export interface Expense {
   id: string;
@@ -8,6 +10,7 @@ export interface Expense {
   paid: string;
   split: string[];
   at: number | null; // ms timestamp when added
+  category: CategoryId;
 }
 
 export interface Payment {
@@ -23,6 +26,10 @@ export interface Trip {
   id: string;
   name: string;
   country: string;
+  countryCode: string; // ISO alpha-2, '' if unknown
+  provinces: string[]; // PSGC codes of PH provinces visited (local trips)
+  startDate: string; // YYYY-MM-DD or ''
+  endDate: string;
   cur: string; // trip currency code; 'PHP' = local trip
   sym: string;
   rate: number; // pesos per 1 unit of `cur`
@@ -50,10 +57,17 @@ export function normalize(raw: any): Trip {
   const cur = /^[A-Z]{3}$/.test(t.cur) ? t.cur : 'PHP';
   const members: string[] = Array.isArray(t.members) ? [...new Set<string>(t.members.map(String).filter(Boolean))] : [];
   const pickCur = (c: unknown) => (c === cur ? cur : 'PHP');
+  const date = (d: unknown) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '');
+  const country = String(t.country || '');
+  const countryCode = /^[A-Z]{2}$/.test(t.countryCode) ? t.countryCode : cur === 'PHP' ? 'PH' : countryCodeFromName(country);
   return {
     id: String(t.id || newId()),
     name: String(t.name || 'Untitled trip'),
-    country: String(t.country || ''),
+    country,
+    countryCode,
+    provinces: Array.isArray(t.provinces) ? [...new Set<string>(t.provinces.map(String))] : [],
+    startDate: date(t.startDate),
+    endDate: date(t.endDate),
     cur,
     sym: String(t.sym || (cur === 'PHP' ? '₱' : cur + ' ')),
     rate: cur === 'PHP' ? 1 : pos(t.rate) ?? 1,
@@ -69,6 +83,7 @@ export function normalize(raw: any): Trip {
         paid: String(e.paid || ''),
         split: e.split.map(String),
         at: pos(e.at),
+        category: isCategory(e.category) ? e.category : guessCategory(String(e.desc || '')),
       })),
     payments: (Array.isArray(t.payments) ? t.payments : [])
       .filter((p: any) => p && num(p.amt) > 0) // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -174,12 +189,68 @@ export function settle(T: Trip): Transfer[] {
 export const grandTotal = (T: Trip) => T.expenses.reduce((s, e) => s + conv(T, e.amt, e.cur, T.view), 0);
 export const tripTotalPHP = (T: Trip) => T.expenses.reduce((s, e) => s + conv(T, e.amt, e.cur, 'PHP'), 0);
 
-export function tripDates(T: Trip) {
+const dayMs = (d: string) => new Date(d + 'T00:00:00').getTime();
+
+/** First and last day of the trip: the dates you set, otherwise from the expenses. */
+export function tripRange(T: Trip): [number, number] | null {
+  if (T.startDate) return [dayMs(T.startDate), dayMs(T.endDate || T.startDate)];
   const ats = T.expenses.map(e => e.at).filter((x): x is number => !!x);
-  if (!ats.length) return 'Started ' + fmtD(T.createdAt, true);
-  const a = Math.min(...ats), b = Math.max(...ats);
+  if (!ats.length) return null;
+  return [Math.min(...ats), Math.max(...ats)];
+}
+
+export function tripDates(T: Trip) {
+  const r = tripRange(T);
+  if (!r) return 'Started ' + fmtD(T.createdAt, true);
+  const [a, b] = r;
   if (new Date(a).toDateString() === new Date(b).toDateString()) return fmtD(a, true);
+  if (new Date(a).getFullYear() !== new Date(b).getFullYear()) return `${fmtD(a, true)} – ${fmtD(b, true)}`;
   return `${fmtD(a)} – ${fmtD(b, true)}`;
+}
+
+export function tripYear(T: Trip) {
+  const r = tripRange(T);
+  return new Date(r ? r[0] : T.createdAt).getFullYear();
+}
+
+export type TripStatus = 'upcoming' | 'ongoing' | 'past' | 'open';
+export function tripStatus(T: Trip): TripStatus {
+  if (!T.startDate) return 'open';
+  const today = dayMs(new Date().toISOString().slice(0, 10));
+  const a = dayMs(T.startDate), b = dayMs(T.endDate || T.startDate);
+  if (today < a) return 'upcoming';
+  if (today > b) return 'past';
+  return 'ongoing';
+}
+
+export function tripDays(T: Trip) {
+  const r = tripRange(T);
+  if (!r) return 0;
+  return Math.round((new Date(r[1]).setHours(0, 0, 0, 0) - new Date(r[0]).setHours(0, 0, 0, 0)) / 864e5) + 1;
+}
+
+/** Total per category, in cents of the display currency, biggest first. */
+export function categoryTotals(T: Trip) {
+  const o: Record<string, number> = {};
+  for (const e of T.expenses) o[e.category] = (o[e.category] || 0) + cents(T, e.amt, e.cur);
+  return Object.entries(o).sort((a, b) => b[1] - a[1]);
+}
+
+/** Expenses grouped by day (newest first). */
+export function expensesByDay(T: Trip) {
+  const groups: { key: string; label: string; items: Expense[]; total: number }[] = [];
+  const idx = new Map<string, number>();
+  for (const e of [...T.expenses].reverse()) {
+    const key = e.at ? new Date(e.at).toDateString() : 'undated';
+    if (!idx.has(key)) {
+      idx.set(key, groups.length);
+      groups.push({ key, label: e.at ? new Date(e.at).toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' }) : 'No date', items: [], total: 0 });
+    }
+    const g = groups[idx.get(key)!];
+    g.items.push(e);
+    g.total += cents(T, e.amt, e.cur);
+  }
+  return groups;
 }
 
 export function myStats(T: Trip, me: string) {

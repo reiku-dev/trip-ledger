@@ -86,7 +86,7 @@ export default function LoginPage() {
           <p className="sub">Split trip expenses with friends and keep every trip in one place.</p>
         </div>
       </header>
-      <section className="authbox">
+      <section className="authbox card">
         {!supabaseConfigured ? (
           <p className="note">
             Sign-in isn&apos;t connected yet. Add <code>NEXT_PUBLIC_SUPABASE_URL</code> and <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to your
