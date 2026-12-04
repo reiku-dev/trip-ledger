@@ -14,6 +14,7 @@ import { CatIcon, Icon, ProvincePicker, Sheet } from './ui';
 import TripMap from './TripMap';
 import { DaysTab } from './TripDays';
 import { FundCard, FundSetupSheet } from './Fund';
+import { BuddyAdd } from './Buddies';
 import { BudgetCard, BudgetSheet, ChecklistCard, Confetti, CoverField, PaySheet, PlacesField, ReceiptField, useCoverUrl } from './TripExtras';
 import type { PayInfo } from '@/lib/ledger';
 
@@ -570,6 +571,7 @@ function SettingsSheet({ T, update, onClose, onBudget, onFund }: { T: Trip; upda
           <button className="btn ghost" type="submit" style={{ flex: '0 0 auto' }}>Add</button>
         </form>
         <span className="hint">Tap a name to rename it.</span>
+        <BuddyAdd T={T} update={update} />
         <p className="err">{memErr}</p>
       </div>
 

@@ -8,6 +8,8 @@ import { FALLBACK_RATES, countryByCode, currencySymbol, provinceName } from '@/l
 import { passportState } from '@/lib/profile';
 import { CountryButton, CountryPicker, ProvincePicker } from '@/components/ui';
 import { PlacesField } from '@/components/TripExtras';
+import { BuddyPicker, nameFor } from '@/components/Buddies';
+import type { Buddy } from '@/lib/store';
 
 type RateInfo = { rate: string; note: string; loading: boolean };
 
@@ -36,6 +38,7 @@ export default function NewTripPage() {
   const [picking, setPicking] = useState<'' | 'country' | 'prov'>('');
   const [provinces, setProvinces] = useState<string[]>([]);
   const [places, setPlaces] = useState<string[]>([]);
+  const [buddies, setBuddies] = useState<Buddy[]>([]);
   const [name, setName] = useState('');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
@@ -83,6 +86,14 @@ export default function NewTripPage() {
     [meName, ...people.split(/[\n,]+/).map(s => s.trim()).filter(Boolean)].forEach(m => {
       if (!members.some(x => x.toLowerCase() === m.toLowerCase())) members.push(m);
     });
+    // Past travel buddies picked above: give each a name on this trip, then add them once it's saved.
+    const linked: string[] = [meName];
+    const adds = buddies.map(b => {
+      const n = nameFor(b, members, linked);
+      if (!members.includes(n)) members.push(n);
+      linked.push(n);
+      return { b, n };
+    });
     const country = c?.name || code;
     const where = local && provinces.length ? provinceName(provinces[0]) : country;
     const T = normalize({
@@ -91,6 +102,12 @@ export default function NewTripPage() {
       members, me: meName, expenses: [], payments: [], view: 'PHP', lastCur: local ? 'PHP' : cur, createdAt: Date.now(), updatedAt: Date.now(),
     });
     store.save(T);
+    if (adds.length) {
+      Promise.allSettled(adds.map(a => store.addBuddy(T.id, a.b.userId, a.n))).then(rs => {
+        const bad = rs.map((r, i) => (r.status === 'rejected' ? adds[i].n : '')).filter(Boolean);
+        toast(bad.length ? `Couldn’t add ${bad.join(', ')} yet. Add them from Trip settings when you’re online.` : `${adds.map(a => a.n).join(', ')} can see this trip now.`);
+      });
+    }
     router.push(`/trip?id=${encodeURIComponent(T.id)}`);
   }
 
@@ -182,6 +199,7 @@ export default function NewTripPage() {
           <div className="field"><label className="label" htmlFor="nPeople">Who else is coming</label>
             <textarea id="nPeople" rows={3} placeholder="One name per line, or separated by commas" value={people} onChange={e => setPeople(e.target.value)} />
             <span className="hint">You can add or remove people later.</span></div>
+          <BuddyPicker picked={buddies.map(b => b.userId)} onToggle={b => setBuddies(v => (v.some(x => x.userId === b.userId) ? v.filter(x => x.userId !== b.userId) : [...v, b]))} />
           <p className="err" role="alert">{err}</p>
           <button className="btn mango block" type="submit">Create trip</button>
         </form>

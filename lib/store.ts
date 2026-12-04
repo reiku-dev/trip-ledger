@@ -23,6 +23,8 @@ export interface StoreSnapshot {
   media: boolean;
 }
 
+export interface Buddy { userId: string; displayName: string; memberName: string; trips: number }
+
 type Op =
   | { k: 'trip'; id: string; data: Record<string, unknown>; isNew: boolean }
   | { k: 'deltrip'; id: string }
@@ -257,6 +259,37 @@ export class TripStore {
     if (key === this.pushedPay || !this.sharing) return;
     const { error } = await this.sb.from('trip_members').update({ pay }).eq('user_id', this.uid);
     if (!error) { this.pushedPay = key; void this.refresh(); }
+  }
+
+  /* ----- travel buddies (0006) ----- */
+  private buddyKey() { return `tl.buddies.${this.uid}`; }
+  /** People you've been on a trip with, from the last time they were loaded (works offline). */
+  cachedBuddies(): Buddy[] {
+    try { return JSON.parse(localStorage.getItem(this.buddyKey()) || '[]'); } catch { return []; }
+  }
+  async buddies(): Promise<Buddy[]> {
+    const { data, error } = await this.sb.rpc('my_travel_buddies');
+    if (error) {
+      if (/my_travel_buddies|PGRST202|42883|function/i.test(error.message + (error.code || ''))) throw new Error('setup');
+      throw new Error(isNetworkError(error) ? 'offline' : error.message);
+    }
+    const list: Buddy[] = (data as { user_id: string; display_name: string | null; member_name: string | null; trips: number }[] || [])
+      .map(r => ({ userId: r.user_id, displayName: r.display_name || '', memberName: r.member_name || '', trips: r.trips || 0 }));
+    try { localStorage.setItem(this.buddyKey(), JSON.stringify(list)); } catch { /* full */ }
+    return list;
+  }
+  /** Put a buddy on a trip as `name`. The trip must already be saved, so pending changes go first. */
+  async addBuddy(tripId: string, userId: string, name: string) {
+    await this.flushNow();
+    const { error } = await this.sb.rpc('add_buddy_to_trip', { t: tripId, buddy: userId, as_name: name });
+    if (error) {
+      const m = error.message || '';
+      if (/name_taken/.test(m)) throw new Error(`Someone else on this trip already uses the name ${name}.`);
+      if (/not_a_buddy/.test(m)) throw new Error('You can only add people you’ve been on a trip with.');
+      if (/add_buddy_to_trip|PGRST202|42883/.test(m + (error.code || ''))) throw new Error('Run 0006_travel_buddies.sql in Supabase first.');
+      throw new Error(isNetworkError(error) ? 'You’re offline. Connect to add them.' : m);
+    }
+    await this.refresh();
   }
 
   async preview(code: string) {
