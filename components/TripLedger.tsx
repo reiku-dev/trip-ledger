@@ -244,6 +244,7 @@ function Settle({ T, update, onRecord }: { T: Trip; update: (fn: (t: Trip) => vo
 /* ---------- Mine ---------- */
 function Mine({ T, me, update }: { T: Trip; me: string; update: (fn: (t: Trip) => void) => void }) {
   const V = T.view;
+  const [renaming, setRenaming] = useState('');
   const s = me ? myStats(T, me) : null;
   return (
     <>
@@ -254,6 +255,7 @@ function Mine({ T, me, update }: { T: Trip; me: string; update: (fn: (t: Trip) =
             {T.members.map(m => <option key={m}>{m}</option>)}
           </select>
         </div>
+        {me && <button type="button" className="link" style={{ alignSelf: 'flex-start', fontSize: 13 }} onClick={() => setRenaming(me)}>Change my name</button>}
         {s && (
           <div className="stats" style={{ gridTemplateColumns: 'repeat(2,1fr)' }}>
             {([['Total', s.own + s.grp, 'hl'], ['Today', s.td, ''], ['Personal', s.own, ''], ['Share of splits', s.grp, '']] as const).map(([k, v, cls]) => (
@@ -262,6 +264,7 @@ function Mine({ T, me, update }: { T: Trip; me: string; update: (fn: (t: Trip) =
           </div>
         )}
       </section>
+      {renaming && <RenameSheet T={T} name={renaming} update={update} onClose={() => setRenaming('')} />}
       {s && s.rows.length > 0 && (
         <section className="card" style={{ paddingBlock: 4 }}>
           <div className="list">
@@ -425,6 +428,7 @@ function SettingsSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip)
   const [confirmDel, setConfirmDel] = useState(false);
   const [copyFallback, setCopyFallback] = useState('');
   const [rateNote, setRateNote] = useState('');
+  const [renaming, setRenaming] = useState('');
 
   async function copy(text: string, ok: string) {
     try { await navigator.clipboard.writeText(text); toast(ok); setCopyFallback(''); } catch { setCopyFallback(text); }
@@ -471,7 +475,7 @@ function SettingsSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip)
       <div className="field"><span className="label">People</span>
         <div className="chips">
           {T.members.map(m => (
-            <span className="chip" key={m}>{m}{T.accounts.some(a => a.memberName === m) && <span className="tag soft" title="Has joined with an account">joined</span>}
+            <span className="chip" key={m}><button type="button" style={{ font: 'inherit', fontSize: 'inherit', color: 'inherit', padding: 0, border: 0, background: 'none' }} aria-label={`Rename ${m}`} onClick={() => setRenaming(m)}>{m}</button>{T.accounts.some(a => a.memberName === m) && <span className="tag soft" title="Has joined with an account">joined</span>}
               <button type="button" aria-label={`Remove ${m}`} onClick={() => {
                 if (T.accounts.some(a => a.memberName === m)) { setMemErr(`${m} has joined the trip with an account. Remove their account first.`); return; }
                 if (T.expenses.some(x => x.paid === m || x.split.includes(m)) || T.payments.some(p => p.from === m || p.to === m)) { setMemErr(`${m} is part of an expense or payment. Edit those first.`); return; }
@@ -487,6 +491,7 @@ function SettingsSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip)
           <input type="text" placeholder="Add a person" aria-label="New person's name" value={newMember} onChange={e => setNewMember(e.target.value)} />
           <button className="btn ghost" type="submit" style={{ flex: '0 0 auto' }}>Add</button>
         </form>
+        <span className="hint">Tap a name to rename it.</span>
         <p className="err">{memErr}</p>
       </div>
 
@@ -509,6 +514,7 @@ function SettingsSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip)
             <button className="btn ghost sm" type="button" onClick={() => setConfirmDel(false)}>Cancel</button></span></span></div>
       ) : <button className="link" type="button" style={{ color: 'var(--owe)', alignSelf: 'flex-start' }} onClick={() => setConfirmDel(true)}>{isOwner ? 'Delete this trip' : 'Leave this trip'}</button>}
 
+      {renaming && <RenameSheet T={T} name={renaming} update={update} onClose={() => setRenaming('')} />}
       {provOpen && <ProvincePicker value={T.provinces} onClose={() => setProvOpen(false)} onToggle={p => update(t => { t.provinces = t.provinces.includes(p) ? t.provinces.filter(x => x !== p) : [...t.provinces, p]; })} />}
     </Sheet>
   );
@@ -563,5 +569,46 @@ function ShareSection({ T }: { T: Trip }) {
       )}
       <p className="err" role="alert">{err}</p>
     </div>
+  );
+}
+
+/* ---------- Rename a person (updates every expense and payment) ---------- */
+function RenameSheet({ T, name, update, onClose }: { T: Trip; name: string; update: (fn: (t: Trip) => void) => void; onClose: () => void }) {
+  const { user, toast } = useApp();
+  const [v, setV] = useState(name);
+  const [err, setErr] = useState('');
+  const linked = T.accounts.find(a => a.memberName === name);
+  // Someone else's account is linked to this name: only they can rename it.
+  const blocked = !!linked && linked.userId !== user?.id;
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    const nu = v.trim();
+    if (!nu) return setErr('Enter a name.');
+    if (nu === name) return onClose();
+    if (T.members.some(m => m !== name && m.toLowerCase() === nu.toLowerCase())) return setErr(`There's already someone called ${nu} on this trip.`);
+    const r = (x: string) => (x === name ? nu : x);
+    update(t => {
+      t.members = t.members.map(r);
+      t.expenses.forEach(x => { x.paid = r(x.paid); x.split = x.split.map(r); });
+      t.payments.forEach(p => { p.from = r(p.from); p.to = r(p.to); });
+      if (t.me === name) t.me = nu;
+    });
+    toast(`Renamed ${name} to ${nu}.`);
+    onClose();
+  }
+  return (
+    <Sheet title={`Rename ${name}`} onClose={onClose}>
+      {blocked ? (
+        <p className="note">{name} has joined this trip with their own account{linked?.displayName ? ` (${linked.displayName})` : ''}. Only they can change this name, from their phone.</p>
+      ) : (
+        <form className="stack" onSubmit={save}>
+          <div className="field"><label className="label" htmlFor="rnName">Name</label>
+            <input id="rnName" type="text" value={v} onChange={e => { setV(e.target.value); setErr(''); }} autoFocus /></div>
+          <p className="hint">The new name shows on every expense and payment, for everyone on the trip.</p>
+          <p className="err" role="alert">{err}</p>
+          <button className="btn block" type="submit">Save name</button>
+        </form>
+      )}
+    </Sheet>
   );
 }
