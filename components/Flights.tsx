@@ -41,37 +41,43 @@ export function FlightRow({ T, f, onOpen, compact }: { T: Trip; f: Flight; onOpe
   const div = f.status === 'diverted' && f.landedAt;
   const past = f.date ? ymdToMs(f.date) < ymdToMs(todayYmd()) - 2 * 864e5 : false;
   const Wrap = onOpen ? 'button' : 'div';
+  const who = f.who.length && f.who.length < T.members.length ? f.who : null;
+  const meta = [f.date && fmtDay(f.date), f.terminal && `T${f.terminal.replace(/^t(erminal)?\s*/i, '')}`, f.gate && `Gate ${f.gate}`].filter(Boolean).join(' · ');
+  const time = (sched: string, act: string, plus = false) => (act && act !== sched
+    ? <small><s>{sched && fmtTime(sched)}</s>{fmtTime(act)}{plus ? ' +1' : ''}</small>
+    : sched ? <small>{fmtTime(sched)}{plus ? ' +1' : ''}</small> : null);
   return (
     <div className={`flight${compact ? ' compact' : ''}`}>
       <Wrap type={onOpen ? 'button' : undefined} className="fl-main" onClick={onOpen}>
-        <AirlineBadge f={f} size={compact ? 32 : 40} />
-        <span className="fl-body">
-          <span className="fl-top"><b>{code || 'Flight'}</b><span className="fl-al">{a?.name ?? f.airline}</span>{soon && !compact && <span className="tag">{soon}</span>}{st && <span className={`fl-st ${f.status}`}>{div ? `Diverted to ${place(f.landedAt)}` : st}</span>}</span>
-          <span className="fl-route">
-            <span><b>{place(f.from) || '—'}</b>{(f.dep || f.actDep) && <small>{f.actDep && f.actDep !== f.dep ? <><s>{f.dep && fmtTime(f.dep)}</s> {fmtTime(f.actDep)}</> : fmtTime(f.dep)}</small>}</span>
-            <span className="fl-line" aria-hidden="true"><i>✈</i></span>
-            <span className="r">
-              {div ? <><s className="was">{place(f.to)}</s><b className="div">{place(f.landedAt)}</b></> : <b className={f.status === 'cancelled' ? 'cx' : ''}>{place(f.to) || '—'}</b>}
-              {(f.actArr || f.arr) && <small>{f.actArr && f.actArr !== f.arr ? <><s>{f.arr && fmtTime(f.arr)}</s> {fmtTime(f.actArr)}</> : fmtTime(f.arr)}{f.nextDay ? ' +1' : ''}</small>}
-            </span>
-          </span>
-          {!compact && <span className="fl-meta">
-            {f.date && <span>{fmtDay(f.date)}</span>}
-            {f.terminal && <span>Terminal {f.terminal.replace(/^t(erminal)?\s*/i, '')}</span>}
-            {f.gate && <span>Gate {f.gate}</span>}
-
-          </span>}
-          {!compact && <span className="fl-who">{f.who.length && f.who.length < T.members.length ? f.who.map(m => <i key={m}>{m}</i>) : <i className="all">Everyone ({T.members.length})</i>}</span>}
+        <span className="fl-top">
+          <AirlineBadge f={f} size={compact ? 24 : 28} />
+          <b>{code || 'Flight'}</b><span className="fl-al">{a?.name ?? f.airline}</span>
+          {soon && !compact && <span className="tag">{soon}</span>}
+          {st && <span className={`fl-st ${f.status}`}>{div ? `Diverted to ${place(f.landedAt)}` : st}</span>}
         </span>
+        <span className="fl-route">
+          <span><b>{place(f.from) || '—'}</b>{time(f.dep, f.actDep)}</span>
+          <span className="fl-line" aria-hidden="true"><i>✈</i></span>
+          <span className="r">
+            {div ? <b className="div">{place(f.landedAt)}<s className="was">{place(f.to)}</s></b> : <b className={f.status === 'cancelled' ? 'cx' : ''}>{place(f.to) || '—'}</b>}
+            {time(f.arr, f.actArr, f.nextDay)}
+          </span>
+        </span>
+        {!compact && (meta || true) && (
+          <span className="fl-meta">
+            {meta && <span>{meta}</span>}
+            <span className="fl-who">{who ? (who.length > 4 ? `${who.slice(0, 3).join(', ')} +${who.length - 3}` : who.join(', ')) : `Everyone (${T.members.length})`}</span>
+          </span>
+        )}
+        {!compact && f.note && <span className="fl-note">{f.note}</span>}
       </Wrap>
-      {!compact && (f.ref || code) && (
+      {!compact && (f.ref || (code && f.number)) && (
         <span className="fl-acts">
-          {f.ref && <button type="button" className="link" onClick={() => { navigator.clipboard?.writeText(f.ref).then(() => toast('Booking reference copied.')).catch(() => {}); }}>Booking {f.ref} · copy</button>}
-          {code && f.number && <a className="link" href={`https://www.google.com/search?q=${encodeURIComponent(code.replace(' ', '') + ' flight status')}`} target="_blank" rel="noreferrer">Flight status</a>}
-          {code && f.number && past && <a className="link" href={`https://www.flightradar24.com/data/flights/${encodeURIComponent(code.replace(' ', '').toLowerCase())}`} target="_blank" rel="noreferrer">Flight history</a>}
+          {f.ref && <button type="button" onClick={() => { navigator.clipboard?.writeText(f.ref).then(() => toast('Booking reference copied.')).catch(() => {}); }}>⧉ {f.ref}</button>}
+          {code && f.number && <a href={`https://www.google.com/search?q=${encodeURIComponent(code.replace(' ', '') + ' flight status')}`} target="_blank" rel="noreferrer">Status ↗</a>}
+          {code && f.number && past && <a href={`https://www.flightradar24.com/data/flights/${encodeURIComponent(code.replace(' ', '').toLowerCase())}`} target="_blank" rel="noreferrer">History ↗</a>}
         </span>
       )}
-      {!compact && f.note && <p className="hint" style={{ margin: '6px 0 0' }}>{f.note}</p>}
     </div>
   );
 }
