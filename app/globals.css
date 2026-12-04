@@ -569,3 +569,108 @@ label.btn.is-busy { opacity: .6; }
 .tm-legend li.miss { opacity: .5; }
 .tm-svg .lead { stroke: var(--pine); stroke-width: 1.2; opacity: .7; }
 .tm-svg .spot { fill: var(--pine); }
+
+/* ---------- Tabs with five sections ---------- */
+.seg.tabs5 button { padding: 8px 4px; font-size: 13.5px; white-space: nowrap; }
+@media (max-width: 360px) { .seg.tabs5 button { font-size: 12.5px; padding: 8px 2px; } }
+
+/* ---------- Days ---------- */
+.daychart { display: grid; gap: 4px; height: 120px; margin-top: 10px; overflow-x: auto; }
+.daychart button { display: flex; flex-direction: column; align-items: stretch; gap: 4px; border: 0; background: none; padding: 0; cursor: pointer; min-width: 22px; }
+.daychart .bar { flex: 1; display: flex; align-items: flex-end; background: color-mix(in srgb, var(--ink) 5%, transparent); border-radius: 6px; overflow: hidden; }
+.daychart .bar i { display: block; width: 100%; background: var(--pine); border-radius: 6px 6px 0 0; }
+.daychart .top .bar i { background: var(--mango); }
+.daychart .d { font-size: 11px; font-weight: 700; color: var(--muted); text-align: center; font-family: var(--f-num); }
+.daychart .today .d { color: var(--pine); text-decoration: underline; text-underline-offset: 3px; }
+.card.day { scroll-margin-top: 70px; }
+.card.day.is-today { box-shadow: 0 0 0 2px var(--pine); }
+.day-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.day-head h2 { margin: 0; }
+.day-n { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--pine); }
+.day-r { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.day-r .mood { font-size: 24px; line-height: 1; }
+.plan { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; }
+.plan li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.plan li:first-child { border-top: 0; }
+.plan input[type=checkbox] { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--pine); flex: 0 0 auto; }
+.plan li > button { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; text-align: left; border: 0; background: none; padding: 0; font: inherit; color: var(--ink); cursor: pointer; }
+.plan .time { font-family: var(--f-num); font-size: 13px; font-weight: 700; color: var(--pine); }
+.plan .title { font-weight: 600; }
+.plan .place { flex-basis: 100%; font-size: 13px; color: var(--muted); }
+.plan li.done .title { text-decoration: line-through; color: var(--muted); }
+.journal { display: block; width: 100%; text-align: left; margin-top: 10px; padding: 10px 12px; border: 0; border-left: 3px solid var(--mango); border-radius: 0 10px 10px 0; background: color-mix(in srgb, var(--mango) 9%, var(--surface)); font: inherit; font-size: 14.5px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; cursor: pointer; }
+.day-acts { display: flex; gap: 8px; margin-top: 12px; }
+.moods { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.moods button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; font: inherit; color: var(--ink); }
+.moods button span { font-size: 26px; line-height: 1.1; }
+.moods button small { font-size: 10.5px; color: var(--muted); }
+.moods button[aria-checked=true] { border-color: var(--pine); background: var(--pine-soft); }
+.checkline { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.checkline input { width: 18px; height: 18px; accent-color: var(--pine); }
+.btn.ghost.danger { background: transparent; color: var(--owe); }
+
+/* ---------- Common fund ---------- */
+.fund-nums { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; margin: 10px 0 8px; }
+.fund-nums > div { display: flex; flex-direction: column; gap: 2px; }
+.fund-nums .k { font-size: 12px; color: var(--muted); font-weight: 600; }
+.fund-nums b { font-size: 22px; color: var(--pine); }
+.fund-nums b.neg { color: var(--owe); }
+.fund-nums span.num { font-weight: 700; font-size: 15px; }
+.meter { height: 10px; border-radius: 10px; background: var(--line); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--pine); border-radius: 10px; }
+.meter i.over { background: var(--owe); }
+.fund-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; margin: 12px 0; }
+.fund-people button { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; text-align: left; }
+.fund-people button span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.fund-people button b { font-size: 13px; }
+.fund-people button.ok { background: var(--pine-soft); border-color: transparent; }
+.fund-people .chk { color: var(--pine); font-weight: 800; }
+
+/* ---------- Countdown ---------- */
+.countdown { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 20px; text-decoration: none; color: var(--on-pine);
+  background: radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--mango) 55%, transparent), transparent 55%), var(--pine); }
+.countdown.now { background: radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--mango) 80%, transparent), transparent 60%), var(--pine); }
+.cd-flag { font-size: 40px; line-height: 1; }
+.cd-main { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cd-k { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-main b { font-family: var(--f-display); font-size: 21px; line-height: 1.15; }
+.cd-n { font-size: 30px; color: var(--mango); }
+.cd-main small { font-size: 12.5px; opacity: .85; }
+.cd-check { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.cd-check .meter { flex: 1; height: 7px; background: rgba(255, 255, 255, .22); }
+.cd-check .meter i { background: var(--mango); }
+.countdown .go { font-size: 28px; opacity: .7; }
+
+/* ---------- Trip report ---------- */
+.report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.report-actions .hint { flex-basis: 100%; margin: 0; }
+.report { background: #fff; color: #1b1f1d; border-radius: 16px; padding: 22px 18px; border: 1px solid var(--line); font-size: 14px; line-height: 1.45; }
+.report h1 { font-family: var(--f-display); font-size: 26px; margin: 2px 0 4px; color: #1b1f1d; }
+.report h2 { font-family: var(--f-display); font-size: 17px; margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 2px solid #1e5b44; color: #1e5b44; }
+.report h3 { font-size: 15px; margin: 12px 0 4px; }
+.report p { margin: 2px 0; }
+.r-kicker { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #6b746f; }
+.r-head p { color: #4a524e; }
+.r-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+.r-sum > div { background: #f2f5f3; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; }
+.r-sum span { font-size: 11.5px; color: #6b746f; font-weight: 600; }
+.r-sum b { font-family: var(--f-num); font-size: 16px; }
+.report table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.report th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #6b746f; padding: 6px 6px; border-bottom: 1px solid #d9dfdb; }
+.report td { padding: 6px; border-bottom: 1px solid #edf0ee; vertical-align: top; }
+.report td small { display: block; color: #6b746f; font-size: 11.5px; }
+.report .n { text-align: right; font-family: var(--f-num); white-space: nowrap; }
+.report .nw { white-space: nowrap; }
+.report .pos { color: #1e5b44; } .report .neg { color: #b4452f; }
+.r-day ul { margin: 2px 0 4px; padding-left: 18px; }
+.r-note { white-space: pre-wrap; border-left: 3px solid #e9a23b; padding-left: 10px; color: #333; }
+.r-foot { margin-top: 24px; font-size: 11px; color: #8a928e; text-align: center; }
+@media print {
+  @page { margin: 14mm 12mm; }
+  body { background: #fff !important; }
+  .no-print, nav, .bottomnav, .toast { display: none !important; }
+  main, .app, .page { padding: 0 !important; max-width: none !important; }
+  .report { border: 0; border-radius: 0; padding: 0; }
+  .report h2 { break-after: avoid; }
+  .report tr, .r-day { break-inside: avoid; }
+}

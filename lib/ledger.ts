@@ -12,6 +12,7 @@ export interface Expense {
   at: number | null; // ms timestamp when added
   category: CategoryId;
   receipt: string; // storage path of a receipt photo, '' = none
+  fromFund: boolean; // paid from the common fund (`paid` is the fund holder)
 }
 
 export interface Payment {
@@ -21,6 +22,7 @@ export interface Payment {
   amt: number;
   cur: string;
   at: number | null;
+  fund: boolean; // money put into the common fund (`to` is the fund holder)
 }
 
 /** An account that can open a shared trip. */
@@ -34,6 +36,10 @@ export interface Account {
 
 export interface PayInfo { name: string; number: string; qr: string }
 export interface CheckItem { id: string; text: string; done: boolean }
+/** A pooled fund: everyone chips in and shared costs are paid from it. */
+export interface Fund { holder: string; target: number; cur: string }
+export interface PlanItem { id: string; day: string; time: string; title: string; place: string; done: boolean }
+export interface DayNote { note: string; mood: string }
 
 export interface Trip {
   id: string;
@@ -59,6 +65,9 @@ export interface Trip {
   budgetCur: string;
   cover: string; // storage path of the cover photo, '' = none
   checklist: CheckItem[];
+  fund: Fund | null;
+  plan: PlanItem[];
+  journal: Record<string, DayNote>; // by YYYY-MM-DD
   view: string; // currency for totals: 'PHP' or `cur`
   lastCur: string;
   createdAt: number;
@@ -114,6 +123,7 @@ export function normalize(raw: any): Trip {
         at: pos(e.at),
         category: isCategory(e.category) ? e.category : guessCategory(String(e.desc || '')),
         receipt: typeof e.receipt === 'string' ? e.receipt : '',
+        fromFund: !!e.fromFund,
       })),
     payments: (Array.isArray(t.payments) ? t.payments : [])
       .filter((p: any) => p && num(p.amt) > 0) // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -124,6 +134,7 @@ export function normalize(raw: any): Trip {
         amt: num(p.amt),
         cur: pickCur(p.cur),
         at: pos(p.at),
+        fund: !!p.fund,
       })),
     budget: pos(t.budget) ?? 0,
     budgetCur: t.budgetCur === cur ? cur : 'PHP',
@@ -131,6 +142,15 @@ export function normalize(raw: any): Trip {
     checklist: (Array.isArray(t.checklist) ? t.checklist : [])
       .filter((c: any) => c && String(c.text || '').trim()) // eslint-disable-line @typescript-eslint/no-explicit-any
       .map((c: any) => ({ id: String(c.id || newId()), text: String(c.text), done: !!c.done })), // eslint-disable-line @typescript-eslint/no-explicit-any
+    fund: t.fund && typeof t.fund === 'object' && members.includes(t.fund.holder)
+      ? { holder: String(t.fund.holder), target: pos(t.fund.target) ?? 0, cur: t.fund.cur === cur ? cur : 'PHP' } : null,
+    plan: (Array.isArray(t.plan) ? t.plan : [])
+      .filter((x: any) => x && date(x.day) && String(x.title || '').trim()) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .map((x: any) => ({ id: String(x.id || newId()), day: date(x.day), time: /^\d{2}:\d{2}$/.test(x.time) ? x.time : '', // eslint-disable-line @typescript-eslint/no-explicit-any
+        title: String(x.title).slice(0, 120), place: String(x.place || '').slice(0, 60), done: !!x.done })),
+    journal: Object.fromEntries(Object.entries(t.journal && typeof t.journal === 'object' ? t.journal : {})
+      .filter(([d, v]: [string, any]) => date(d) && v && (String(v.note || '').trim() || v.mood)) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .map(([d, v]: [string, any]) => [d, { note: String(v.note || '').slice(0, 2000), mood: String(v.mood || '').slice(0, 8) }])), // eslint-disable-line @typescript-eslint/no-explicit-any
     view: t.view === cur ? cur : 'PHP',
     lastCur: t.lastCur === 'PHP' ? 'PHP' : cur,
     createdAt: pos(t.createdAt) ?? Date.now(),
@@ -371,4 +391,48 @@ export function defaultChecklist(T: Trip): CheckItem[] {
        'Travel insurance', 'Power adapter and power bank', 'Pack clothes and toiletries']
     : ['Valid ID', 'Bookings and tickets saved offline', 'Cash and GCash', 'Power bank and chargers', 'Pack clothes and toiletries', 'Medicine and first aid'];
   return items.map(text => ({ id: newId(), text, done: false }));
+}
+
+
+/* ---------- Days ---------- */
+export const ymd = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const todayYmd = () => ymd(Date.now());
+/** Noon on that day, so time zones never push it to the next or previous date. */
+export const ymdToMs = (d: string) => new Date(d + 'T12:00:00').getTime();
+
+/** Every date of the trip, in order. */
+export function tripDayList(T: Trip): string[] {
+  const r = tripRange(T);
+  if (!r) return [];
+  const out: string[] = [];
+  for (let d = new Date(ymd(r[0]) + 'T12:00:00'); out.length < 120; d.setDate(d.getDate() + 1)) {
+    const k = ymd(d.getTime());
+    out.push(k);
+    if (k >= ymd(r[1])) break;
+  }
+  return out;
+}
+
+/** Spending per day in cents of the view currency, plus anything outside the trip dates. */
+export function dailySpend(T: Trip) {
+  const days = tripDayList(T);
+  const by: Record<string, number> = Object.fromEntries(days.map(d => [d, 0]));
+  let other = 0;
+  for (const e of T.expenses) {
+    const c = cents(T, e.amt, e.cur);
+    const k = e.at ? ymd(e.at) : '';
+    if (k && k in by) by[k] += c; else other += c;
+  }
+  return { days, by, other };
+}
+
+/** Common fund totals in cents of the view currency. */
+export function fundStats(T: Trip) {
+  if (!T.fund) return null;
+  const given: Record<string, number> = Object.fromEntries(T.members.map(m => [m, 0]));
+  let collected = 0, spent = 0;
+  for (const p of T.payments) if (p.fund) { const c = cents(T, p.amt, p.cur); collected += c; given[p.from] = (given[p.from] || 0) + c; }
+  for (const e of T.expenses) if (e.fromFund) spent += cents(T, e.amt, e.cur);
+  const target = T.fund.target ? cents(T, T.fund.target, T.fund.cur) : 0;
+  return { collected, spent, left: collected - spent, given, target };
 }

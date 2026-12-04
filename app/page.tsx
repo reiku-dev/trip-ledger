@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useApp, useFirstName, useRequireUser } from './providers';
-import { peso, tripDates, tripStatus, tripTotalPHP, tripYear, type Trip } from '@/lib/ledger';
+import { peso, todayYmd, tripDates, tripStatus, tripTotalPHP, tripYear, ymdToMs, type Trip } from '@/lib/ledger';
 import { countryName, flag } from '@/lib/countries';
 import { abroadCount, countryVisits } from '@/lib/travel';
 import { passportState } from '@/lib/profile';
@@ -27,6 +27,36 @@ function TripCard({ T }: { T: Trip }) {
         <span className="tc-meta">{[where, tripDates(T)].filter(Boolean).join(' · ')}</span>
       </span>
       <span className="tc-amt">{peso(tripTotalPHP(T))}<small>{T.members.length} people</small></span>
+    </Link>
+  );
+}
+
+/** The next trip coming up, or the one happening now. */
+function Countdown({ list }: { list: Trip[] }) {
+  const today = todayYmd();
+  const now = list.filter(T => T.startDate && T.startDate <= today && (T.endDate || T.startDate) >= today).sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+  const next = list.filter(T => T.startDate > today).sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+  const T = now || next;
+  if (!T) return null;
+  const where = T.countryCode === 'PH' ? (T.places[0] || 'your trip') : countryName(T.countryCode) || T.name;
+  const days = Math.round((ymdToMs(T.startDate) - ymdToMs(today)) / 864e5);
+  const total = Math.round((ymdToMs(T.endDate || T.startDate) - ymdToMs(T.startDate)) / 864e5) + 1;
+  const dayN = Math.round((ymdToMs(today) - ymdToMs(T.startDate)) / 864e5) + 1;
+  const done = T.checklist.filter(c => c.done).length;
+  const planned = T.plan.filter(p => p.day === today);
+  return (
+    <Link href={`/trip?id=${encodeURIComponent(T.id)}`} className={`countdown ${now ? 'now' : ''}`}>
+      <span className="cd-flag" aria-hidden="true">{flag(T.countryCode)}</span>
+      {now ? (
+        <span className="cd-main"><span className="cd-k">Happening now</span><b>Day {dayN} of {total}</b><span>{T.name}</span>
+          {planned.length > 0 && <small>Today: {planned.slice(0, 2).map(p => p.title).join(', ')}{planned.length > 2 ? ` +${planned.length - 2}` : ''}</small>}</span>
+      ) : (
+        <span className="cd-main"><span className="cd-k">{T.name}</span>
+          <b><span className="cd-n">{days}</span> {days === 1 ? 'day' : 'days'} to {where}!</b>
+          {T.checklist.length > 0 && <span className="cd-check"><span className="meter"><i style={{ width: `${(done / T.checklist.length) * 100}%` }} /></span><small>{done} of {T.checklist.length} ready</small></span>}
+        </span>
+      )}
+      <span className="go" aria-hidden="true">›</span>
     </Link>
   );
 }
@@ -67,6 +97,8 @@ export default function HomePage() {
             Many countries require 6 months of validity. Tap to see your passport details.</span>
         </Link>
       )}
+
+      <Countdown list={list} />
 
       <div className="stats">
         <Link href="/map" className="stat hl"><span className="k">Countries</span><span className="v">{abroad}</span><small>visited abroad</small></Link>
