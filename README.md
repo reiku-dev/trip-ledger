@@ -90,6 +90,8 @@ On by default (**Authentication → Sign In / Providers → Email**).
    - **Authorized redirect URIs:** the callback URL shown in Supabase under **Authentication → Sign In / Providers → Google**. It looks like `https://YOUR-REF.supabase.co/auth/v1/callback`.
 4. Copy the **Client ID** and **Client secret** into Supabase (**Sign In / Providers → Google**), turn it on, and click **Save**.
 
+**Show your site instead of the Supabase address on Google's screen:** add `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (the same Client ID) to Vercel's environment variables and redeploy. The sign-in page then uses Google's own button (Google Identity Services + `signInWithIdToken`). Make sure `https://your-app.vercel.app` is in the client's **Authorized JavaScript origins**.
+
 While the consent screen is in **Testing**, only the test users you add can sign in. Click **Publish app** to let anyone with a Google account sign in. Basic scopes (email, profile) don't need Google verification.
 
 ### 6. Install on a phone

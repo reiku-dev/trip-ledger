@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useApp } from '../providers';
 import { supabaseConfigured } from '@/lib/supabase/client';
+import GoogleButton, { GOOGLE_CLIENT_ID } from '@/components/GoogleButton';
 
 function authMessage(e: { message?: string; code?: string } | null) {
   const m = (e?.message || '').toLowerCase();
@@ -44,6 +45,7 @@ export default function LoginPage() {
   }, []);
 
   const origin = () => window.location.origin;
+  const onGoogleError = useCallback((m: string) => setErr(m), []);
 
   async function google() {
     if (!sb) return;
@@ -103,7 +105,12 @@ export default function LoginPage() {
           </p>
         ) : (
           <>
-            <button className="btn google" type="button" onClick={google}>Continue with Google</button>
+            {GOOGLE_CLIENT_ID
+              ? <>
+                  <GoogleButton onStart={rememberNext} onError={onGoogleError} />
+                  {err && <button className="link" type="button" style={{ alignSelf: 'center', fontSize: 13 }} onClick={google}>Google button not working? Try the other way</button>}
+                </>
+              : <button className="btn google" type="button" onClick={google}>Continue with Google</button>}
             <div className="or">or use email</div>
             <form className="stack" onSubmit={submit} noValidate>
               {mode === 'up' && (
