@@ -9,6 +9,7 @@ import { EMPTY_PROFILE, ProfileStore, type Profile, type ProfileSnap } from '@/l
 import BottomNav from '@/components/BottomNav';
 import SideNav from '@/components/SideNav';
 import { installErrorHandlers, reportError, setErrorClient } from '@/lib/errors';
+import { polyfillCountryFlagEmojis } from 'country-flag-emoji-polyfill';
 import { applyTheme } from '@/lib/themes';
 
 interface AppCtx {
@@ -120,6 +121,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => { if (snap.notice && store) { toast(snap.notice); store.clearNotice(); } }, [snap.notice, store]); // eslint-disable-line react-hooks/exhaustive-deps
   // Report crashes and sync failures (not being offline) so they can be fixed.
   useEffect(() => { setErrorClient(sb); installErrorHandlers(); }, [sb]);
+  // Windows shows country flags as letters ("PH"); load a small flag font there.
+  useEffect(() => { polyfillCountryFlagEmojis('Twemoji Country Flags', '/fonts/TwemojiCountryFlags.woff2'); }, []);
   useEffect(() => { if (snap.sync === 'error' && snap.error) reportError(new Error(snap.error), 'Sync'); }, [snap.sync, snap.error]);
   const showNav = !!user && NAV_PAGES.includes(pathname);
   // On wide screens the menu is a sidebar on every signed-in page.

@@ -178,21 +178,24 @@ function Overview({ T }: { T: Trip }) {
 
       <section className="card">
         <h2>Balances</h2>
-        <div className="bal">
+        <ul className="bal-list">
           {T.members.map(m => {
             const v = b[m] / 100;
             const cls = v > 0.004 ? 'pos' : v < -0.004 ? 'neg' : '';
+            const moved = sent[m] - recv[m];
             return (
-              <div className="b" key={m}>
-                <span className="n">{m}</span>
-                <span className={`v ${cls}`}>{v > 0.004 ? '+' : ''}{money(T, v, V)}<small>{alt(T, v, V)}</small></span>
-                <span className="s">{v > 0.004 ? 'gets money back' : v < -0.004 ? 'owes' : 'settled'}</span>
-                <span className="s">Paid {money(T, paid[m] / 100, V)} · Share {money(T, owed[m] / 100, V)}</span>
-                {(sent[m] || recv[m]) ? <span className="s">Sent {money(T, sent[m] / 100, V)} · Got {money(T, recv[m] / 100, V)}</span> : null}
-              </div>
+              <li key={m}>
+                <span className="bal-av" aria-hidden="true">{m.slice(0, 1).toUpperCase()}</span>
+                <span className="bal-who"><b>{m}{m === T.me && <span className="tag soft">you</span>}</b>
+                  <small>Paid {money(T, paid[m] / 100, V)} · share {money(T, owed[m] / 100, V)}{moved ? ` · ${moved > 0 ? 'sent' : 'got'} ${money(T, Math.abs(moved) / 100, V)}` : ''}</small></span>
+                <span className={`bal-v ${cls}`}>
+                  {cls ? <b className="num">{v > 0 ? '+' : ''}{money(T, v, V)}</b> : <b className="bal-ok">Settled</b>}
+                  {cls && <small>{v > 0 ? 'gets back' : 'owes'}{alt(T, v, V) ? ` · ${alt(T, Math.abs(v), V)}` : ''}</small>}
+                </span>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </section>
       {!isLocal(T) && <Converter T={T} />}
     </>
