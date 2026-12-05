@@ -7,6 +7,7 @@ import { createClient, supabaseConfigured } from '@/lib/supabase/client';
 import { TripStore, type StoreSnapshot } from '@/lib/store';
 import { EMPTY_PROFILE, ProfileStore, type Profile, type ProfileSnap } from '@/lib/profile';
 import BottomNav from '@/components/BottomNav';
+import SideNav from '@/components/SideNav';
 import { applyTheme } from '@/lib/themes';
 
 interface AppCtx {
@@ -116,10 +117,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, []);
 
   const showNav = !!user && NAV_PAGES.includes(pathname);
+  // On wide screens the menu is a sidebar on every signed-in page.
+  const showSide = !!user && !/^\/(login|auth|reset-password)/.test(pathname);
 
   return (
     <Ctx.Provider value={{ sb, user, store, snap, profile: profileSnap.profile, profileSnap, saveProfile, toast, signOut }}>
-      <main className={`wrap ${showNav ? 'has-nav' : ''}`}>{children}</main>
+      {showSide && <SideNav />}
+      <main className={`wrap ${showNav ? 'has-nav' : ''} ${showSide ? 'has-side' : ''}`} data-page={pathname}>{children}</main>
       {showNav && <BottomNav />}
       {msg && <div className="toast" role="status">{msg}</div>}
     </Ctx.Provider>

@@ -59,6 +59,24 @@ export default function MapPage() {
         <button type="button" role="tab" aria-selected={kind === 'ph'} onClick={() => { setKind('ph'); setSel(null); }}>Philippines</button>
       </div>
 
+      <div className="map-grid">
+      <div className="map-main">
+      <MapView kind={kind} fill={kind === 'world' ? worldFill : phFill} selected={sel?.id} label={kind === 'world' ? 'World map of countries visited' : 'Map of Philippine provinces visited'}
+        focus={kind === 'world' ? [home, ...cv.keys()] : [...pv.keys()]}
+        arcs={kind === 'world' ? { from: home === 'PH' ? [120.98, 14.6] : home, to: [...cv.keys()].filter(c => c !== home) } : undefined}
+        onSelect={(id, name) => setSel({ id, name })} />
+
+      <div className="legend">
+        {kind === 'world' && <span><i style={{ background: 'var(--map-home)' }} />Home</span>}
+        <span><i style={{ background: 'var(--map-v0)' }} />Been before</span>
+        <span><i style={{ background: 'var(--map-v1)' }} />1 trip</span>
+        <span><i style={{ background: 'var(--map-v2)' }} />2 trips</span>
+        <span><i style={{ background: 'var(--map-v3)' }} />3+ trips</span>
+      </div>
+      <p className="hint" style={{ marginTop: -8 }}>Tap a {kind === 'world' ? 'country' : 'province'} to see your trips there or mark it as visited. Pinch, scroll or use + / − to zoom.</p>
+
+      </div>
+      <div className="map-side">
       <section className="card">
         {kind === 'world' ? (
           <>
@@ -72,20 +90,6 @@ export default function MapPage() {
           </>
         )}
       </section>
-
-      <MapView kind={kind} fill={kind === 'world' ? worldFill : phFill} selected={sel?.id} label={kind === 'world' ? 'World map of countries visited' : 'Map of Philippine provinces visited'}
-        focus={kind === 'world' ? [home, ...cv.keys()] : [...pv.keys()]}
-        arcs={kind === 'world' ? { from: home === 'PH' ? [120.98, 14.6] : home, to: [...cv.keys()].filter(c => c !== home) } : undefined}
-        onSelect={(id, name) => setSel({ id, name })} />
-
-      <div className="legend">
-        {kind === 'world' && <span><i style={{ background: 'var(--map-home)' }} />Home</span>}
-        <span><i style={{ background: 'var(--map-v0)' }} />Been before</span>
-        <span><i style={{ background: 'var(--map-v1)' }} />1 trip</span>
-        <span><i style={{ background: 'var(--map-v2)' }} />2 trips</span>
-        <span><i style={{ background: 'var(--map-v3)' }} />3+ trips</span>
-      </div>
-      <p className="hint" style={{ marginTop: -8 }}>Tap a {kind === 'world' ? 'country' : 'province'} to see your trips there or mark it as visited. Pinch or use + / − to zoom.</p>
 
       <section className="card">
         <div className="between"><h2>{kind === 'world' ? 'Countries visited' : 'Provinces visited'}</h2>
@@ -106,6 +110,8 @@ export default function MapPage() {
         )}
       </section>
       <p className="hint small">Map data: Natural Earth. Philippine boundaries: NAMRIA and PSA via OCHA COD-AB (CC BY-IGO).</p>
+      </div>
+      </div>
 
       {sel && (
         <Sheet title={sel.name || (kind === 'world' ? countryName(sel.id) : provinceName(sel.id))} onClose={() => setSel(null)}>

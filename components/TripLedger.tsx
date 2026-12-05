@@ -99,7 +99,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
       </div>
 
       {tab === 'overview' && (
-        <>
+        <div className="ov-grid">
           <FlightsCard T={T} update={update} quiet={isLocal(T)} />
           <BudgetCard T={T} onEdit={() => setSheet('budget')} />
           <FundCard T={T} update={update} onSetup={() => setSheet('fund')} />
@@ -110,12 +110,12 @@ export default function TripLedger({ trip }: { trip: Trip }) {
             <Link href={`/recap?id=${encodeURIComponent(T.id)}`} className="recap-cta">
               <span><b>Trip recap</b><br /><small>One image of this trip to share or keep</small></span><span className="go">Make recap</span></Link>
           )}
-        </>
+        </div>
       )}
-      {tab === 'days' && <DaysTab T={T} update={update} onSettings={() => setSheet('settings')} />}
+      {tab === 'days' && <div className="days-grid"><DaysTab T={T} update={update} onSettings={() => setSheet('settings')} /></div>}
       {tab === 'expenses' && <Expenses T={T} onOpen={id => { setEditId(id); setSheet('expense'); }} />}
-      {tab === 'settle' && <Settle T={T} update={update} onRecord={() => setSheet('payment')} onPay={setPaying} />}
-      {tab === 'me' && <Mine T={T} me={me} update={update} />}
+      {tab === 'settle' && <div className="two-grid"><Settle T={T} update={update} onRecord={() => setSheet('payment')} onPay={setPaying} /></div>}
+      {tab === 'me' && <div className="two-grid"><Mine T={T} me={me} update={update} /></div>}
 
       <div style={{ height: 70 }} />
       <button className="fab" type="button" onClick={() => { setEditId(null); setSheet('expense'); }}><Icon.plus />Add expense</button>

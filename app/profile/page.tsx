@@ -87,6 +87,7 @@ export default function ProfilePage() {
       </div>
 
 
+      <div className="profile-grid">
       <section className="card">
         <div className="between"><h2>About you</h2><button className="btn soft sm" type="button" onClick={() => setSheet('about')}>Edit</button></div>
         <dl className="kv">
@@ -167,6 +168,8 @@ export default function ProfilePage() {
         <button className="btn ghost block" type="button" onClick={signOut}>Sign out</button>
         <Link className="link" href="/delete-account" style={{ color: 'var(--owe)', alignSelf: 'center', fontSize: 13 }}>Delete my account</Link>
       </section>
+
+      </div>
 
       {sheet === 'appearance' && (
         <Sheet title="Appearance" onClose={() => setSheet('')}>
