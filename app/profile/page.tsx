@@ -10,7 +10,7 @@ import { daysUntil, maskNumber, passportState, type Profile, type Visa } from '@
 import { CountryButton, CountryPicker, Sheet } from '@/components/ui';
 import { backupText, peso, tripTotalPHP } from '@/lib/ledger';
 import { abroadCount, countryVisits } from '@/lib/travel';
-import { THEMES, type Mode } from '@/lib/themes';
+import { THEMES } from '@/lib/themes';
 import Avatar from '@/components/Avatar';
 import PassportCard from '@/components/PassportCard';
 import GcashSection from '@/components/GcashSection';
@@ -69,7 +69,7 @@ export default function ProfilePage() {
             }} />
           </label>
           <div>
-            <h1 style={{ fontSize: 24 }}>{name || 'Your profile'}</h1>
+            <h1 style={{ fontSize: 'var(--fs-2xl)' }}>{name || 'Your profile'}</h1>
             <p className="hint">{[profile.homeCity, user.email].filter(Boolean).join(' · ')}</p>
           </div>
         </div>
@@ -120,12 +120,12 @@ export default function ProfilePage() {
               const d = daysUntil(v.expiry);
               return (
                 <div className="item" key={v.id}>
-                  <span className="lead" style={{ fontSize: 24 }}>{flag(v.country)}</span>
+                  <span className="lead" style={{ fontSize: 'var(--fs-2xl)' }}>{flag(v.country)}</span>
                   <span className="t">{countryName(v.country)}</span>
                   <span className="s">{v.type || 'Visa'} · expires {fmt(v.expiry)}</span>
-                  <span className="v" style={{ fontFamily: 'var(--f-body)', fontWeight: 600, fontSize: 13 }}>
+                  <span className="v" style={{ fontFamily: 'var(--f-body)', fontWeight: 600, fontSize: 'var(--fs-s)' }}>
                     <span className={d !== null && d < 0 ? 'neg' : d !== null && d < 60 ? '' : 'pos'}>{d === null ? '' : d < 0 ? 'Expired' : `${d}d left`}</span>
-                    <small><button type="button" className="link" style={{ fontSize: 12 }} onClick={() => set(p => { p.visas = p.visas.filter(x => x.id !== v.id); })}>Remove</button></small>
+                    <small><button type="button" className="link" style={{ fontSize: 'var(--fs-xs)' }} onClick={() => set(p => { p.visas = p.visas.filter(x => x.id !== v.id); })}>Remove</button></small>
                   </span>
                 </div>
               );
@@ -147,9 +147,9 @@ export default function ProfilePage() {
 
       <section className="card" style={{ paddingBlock: 6 }}>
         <button type="button" className="item btnlike" onClick={() => setSheet('appearance')}>
-          <span className="lead"><span className="swatch" style={{ border: 0, padding: 0, background: 'none' }}><span className="sw" style={{ width: 28, height: 28, background: theme.a, ['--sw2' as string]: theme.b } as React.CSSProperties} /></span></span>
+          <span className="lead"><span className="theme-dot" style={{ background: theme.bg, ['--a' as string]: theme.a, ['--b' as string]: theme.b } as React.CSSProperties} /></span>
           <span className="t">Appearance</span>
-          <span className="s">{theme.label} · {profile.appearance.mode === 'system' ? 'Auto' : profile.appearance.mode === 'light' ? 'Light' : 'Dark'}</span>
+          <span className="s">{theme.label}</span>
           <span className="v" style={{ fontFamily: 'var(--f-body)', color: 'var(--muted)' }}>›</span>
         </button>
       </section>
@@ -166,25 +166,20 @@ export default function ProfilePage() {
         <InstallRow />
         <Link className="btn ghost block" href="/new?import=1">Import a trip from backup data</Link>
         <button className="btn ghost block" type="button" onClick={signOut}>Sign out</button>
-        <Link className="link" href="/delete-account" style={{ color: 'var(--owe)', alignSelf: 'center', fontSize: 13 }}>Delete my account</Link>
+        <Link className="link" href="/delete-account" style={{ color: 'var(--owe)', alignSelf: 'center', fontSize: 'var(--fs-s)' }}>Delete my account</Link>
       </section>
 
       </div>
 
       {sheet === 'appearance' && (
         <Sheet title="Appearance" onClose={() => setSheet('')}>
-        <div className="swatches" role="radiogroup" aria-label="Color theme">
+          <div className="theme-pick" role="radiogroup" aria-label="Theme">
             {THEMES.map(t => (
-              <button key={t.id} type="button" role="radio" aria-checked={profile.appearance.accent === t.id} className="swatch"
+              <button key={t.id} type="button" role="radio" aria-checked={profile.appearance.accent === t.id} className={`theme-card t-${t.id}`}
                 onClick={() => set(p => { p.appearance.accent = t.id; })}>
-                <span className="sw" style={{ background: t.a, ['--sw2' as string]: t.b } as React.CSSProperties} />{t.label}
+                <span className="tc-preview" aria-hidden="true"><i /><i /><i /></span>
+                <b>{t.label}</b><small>{t.hint}</small>
               </button>
-            ))}
-          </div>
-          <div className="seg" role="radiogroup" aria-label="Light or dark">
-            {([['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']] as [Mode, string][]).map(([m, l]) => (
-              <button key={m} type="button" role="radio" aria-selected={profile.appearance.mode === m} aria-checked={profile.appearance.mode === m}
-                onClick={() => set(p => { p.appearance.mode = m; })}>{l}</button>
             ))}
           </div>
           {profile.photo && <button type="button" className="link" style={{ alignSelf: 'flex-start' }} onClick={() => set(p => { p.photo = ''; })}>Remove profile photo</button>}

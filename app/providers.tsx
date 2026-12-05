@@ -29,7 +29,7 @@ const EMPTY_P: ProfileSnap = { profile: EMPTY_PROFILE, loaded: false, sync: 'idl
 const Ctx = createContext<AppCtx | null>(null);
 const noopSub = () => () => {};
 
-const NAV_PAGES = ['/', '/map', '/profile', '/new'];
+const NAV_PAGES = ['/', '/map', '/profile', '/new', '/trip', '/wrapped'];
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -86,11 +86,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
     if (snap.sync === 'error' && snap.error) toast('Not saved: ' + snap.error);
   }, [snap.sync, snap.error, toast]);
 
-  const { accent, mode } = profileSnap.profile.appearance;
+  const { accent } = profileSnap.profile.appearance;
   useEffect(() => {
     // Wait for the saved profile before switching, so a signed-in user's theme doesn't flicker.
-    if (profileSnap.loaded || !uid) applyTheme(accent, mode);
-  }, [accent, mode, profileSnap.loaded, uid]);
+    if (profileSnap.loaded || !uid) applyTheme(accent);
+  }, [accent, profileSnap.loaded, uid]);
 
   // Share your GCash details with the trips you're on (shown on Settle up).
   const gc = profileSnap.profile.gcash;

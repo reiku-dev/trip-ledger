@@ -98,10 +98,10 @@ export default function MapPage() {
           <div className="list">
             {visitedList.map(([c, n]) => (
               <button type="button" className="item btnlike" key={c} onClick={() => setSel({ id: c, name: kind === 'world' ? countryName(c) : provinceName(c) })}>
-                <span className="lead" style={{ fontSize: 22, width: 28, textAlign: 'center' }}>{kind === 'world' ? flag(c) : <span className="dot" style={{ background: LEVEL_FILL[level(n)] }} />}</span>
+                <span className="lead" style={{ fontSize: 'var(--fs-xl)', width: 28, textAlign: 'center' }}>{kind === 'world' ? flag(c) : <span className="dot" style={{ background: LEVEL_FILL[level(n)] }} />}</span>
                 <span className="t">{kind === 'world' ? countryName(c) : provinceName(c)}</span>
                 <span className="s">{kind === 'ph' ? PH_PROVINCES.find(p => p.code === c)?.region : ''}</span>
-                <span className="v" style={{ fontFamily: 'var(--f-body)', fontWeight: 600, fontSize: 13 }}>{n ? `${n} trip${n === 1 ? '' : 's'}` : 'Been before'}</span>
+                <span className="v" style={{ fontFamily: 'var(--f-body)', fontWeight: 600, fontSize: 'var(--fs-s)' }}>{n ? `${n} trip${n === 1 ? '' : 's'}` : 'Been before'}</span>
               </button>
             ))}
           </div>

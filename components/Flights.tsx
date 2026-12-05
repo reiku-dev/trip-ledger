@@ -18,7 +18,7 @@ const place = (code: string) => (code.length === 3 ? code.toUpperCase() : code);
 export function AirlineBadge({ f, size = 40 }: { f: Pick<Flight, 'airline'>; size?: number }) {
   const a = airlineBy(f.airline);
   const label = a ? a.code : (f.airline || '✈').slice(0, 2).toUpperCase();
-  return <span className="al-badge" style={{ width: size, height: size, background: a?.bg ?? 'var(--pine)', color: a?.fg ?? '#fff', fontSize: size * 0.34 }} aria-hidden="true">{label}</span>;
+  return <span className="al-badge" style={{ width: size, height: size, background: a?.bg ?? 'var(--pine)', color: a?.fg ?? 'var(--on-pine)', fontSize: size * 0.34 }} aria-hidden="true">{label}</span>;
 }
 
 /** When the flight leaves, as a short phrase ("in 3 days", "tomorrow", "today"). */

@@ -245,7 +245,7 @@ export default function MapView({ kind, fill, selected, onSelect, label, focus =
       <div className="mapctl">
         <button type="button" aria-label="Zoom in" onClick={() => zoomAt(1.6, w / 2, h / 2)}>+</button>
         <button type="button" aria-label="Zoom out" onClick={() => zoomAt(1 / 1.6, w / 2, h / 2)}>−</button>
-        {t.k > 1 && <button type="button" aria-label="Reset map" style={{ fontSize: 13 }} onClick={() => setT({ k: 1, x: 0, y: 0 })}>⟲</button>}
+        {t.k > 1 && <button type="button" aria-label="Reset map" style={{ fontSize: 'var(--fs-s)' }} onClick={() => setT({ k: 1, x: 0, y: 0 })}>⟲</button>}
       </div>
     </div>
   );

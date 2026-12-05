@@ -23,6 +23,7 @@ import { mediaPath, uploadImage } from '@/lib/media';
 import { ActivityButton, ActivitySheet, Comments } from './Activity';
 import { SplitEditor, itemsTotal, splitProblem, type SplitState } from './Split';
 import { BudgetCard, BudgetSheet, ChecklistCard, Confetti, CoverField, PaySheet, PlacesField, ReceiptField, useCoverUrl } from './TripExtras';
+import { ADD_EVENT } from './BottomNav';
 import { InstallmentFields, InstallmentsCard, InstNote, type PayReq } from './Installments';
 
 const SYNC_TEXT: Record<string, string> = { idle: '', saving: 'Saving…', saved: 'Saved', offline: 'Offline · will sync', error: 'Not saved' };
@@ -61,6 +62,12 @@ export default function TripLedger({ trip }: { trip: Trip }) {
   }, [transfers.length, T.expenses.length]);
   const place = L ? (T.provinces.length ? T.provinces.map(provinceName).slice(0, 3).join(', ') + (T.provinces.length > 3 ? ` +${T.provinces.length - 3}` : '') : 'Philippines') : [tripCountries(T).map(countryName).join(' & ') || T.country, ...T.places.slice(0, 2)].filter(Boolean).join(', ') + (T.places.length > 2 ? ` +${T.places.length - 2}` : '');
 
+  useEffect(() => {
+    const add = () => { setEditId(null); setSheet('expense'); };
+    window.addEventListener(ADD_EVENT, add);
+    return () => window.removeEventListener(ADD_EVENT, add);
+  }, []);
+
   return (
     <>
       <header className="topbar">
@@ -72,7 +79,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
         </span>
       </header>
 
-      <section className={`hero ${coverUrl ? 'has-cover' : ''}`}>
+      <section className={`hero ${coverUrl ? 'has-cover' : ''} ${tab !== 'overview' ? 'compact' : ''}`}>
         {coverUrl && <div className="hero-photo"><img src={coverUrl} alt="" /></div>}
         <div>
           <p className="meta">{tripCountries(T).map(flag).join(' ')} {place} · {tripDates(T)}{T.accounts.length > 1 ? ` · shared with ${T.accounts.length - 1}` : ''}</p>
@@ -119,7 +126,6 @@ export default function TripLedger({ trip }: { trip: Trip }) {
       {tab === 'settle' && <div className="two-grid"><InstallmentsCard T={T} update={update} onPay={setPaying} onOpen={id => { setEditId(id); setSheet('expense'); }} /><Settle T={T} update={update} onRecord={() => setSheet('payment')} onPay={setPaying} /></div>}
       {tab === 'me' && <div className="two-grid"><Mine T={T} me={me} update={update} /></div>}
 
-      <div style={{ height: 70 }} />
       <button className="fab" type="button" onClick={() => { setEditId(null); setSheet('expense'); }}><Icon.plus />Add expense</button>
 
       {sheet === 'expense' && <ExpenseSheet T={T} editId={editId} update={update} onClose={() => setSheet('')} toast={toast} />}
@@ -336,7 +342,7 @@ function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip
               <span className="lead" />
               <span className="t">{p.from} → {p.fund ? 'common fund' : p.to}{p.fund && <span className="tag soft">fund</span>}{p.ref && <span className="tag soft">ref {p.ref}</span>}</span>
               <span className="s">{p.at ? new Date(p.at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) + ' · ' : ''}
-                {canEditPayment(T, p, user?.id) && <button type="button" className="link" style={{ fontSize: 13 }} onClick={() => update(x => { x.payments = x.payments.filter(y => y.id !== p.id); })}>Undo</button>}</span>
+                {canEditPayment(T, p, user?.id) && <button type="button" className="link" style={{ fontSize: 'var(--fs-s)' }} onClick={() => update(x => { x.payments = x.payments.filter(y => y.id !== p.id); })}>Undo</button>}</span>
               <span className="v">{money(T, p.amt, p.cur)}<small>{alt(T, p.amt, p.cur)}</small></span>
             </div>
           )) : <p className="empty">No payments recorded yet. Tap “Mark paid” when someone pays.</p>}
@@ -360,7 +366,7 @@ function Mine({ T, me, update }: { T: Trip; me: string; update: (fn: (t: Trip) =
             {T.members.map(m => <option key={m}>{m}</option>)}
           </select>
         </div>
-        {me && <button type="button" className="link" style={{ alignSelf: 'flex-start', fontSize: 13 }} onClick={() => setRenaming(me)}>Change my name</button>}
+        {me && <button type="button" className="link" style={{ alignSelf: 'flex-start', fontSize: 'var(--fs-s)' }} onClick={() => setRenaming(me)}>Change my name</button>}
         {s && (
           <div className="stats" style={{ gridTemplateColumns: 'repeat(2,1fr)' }}>
             {([['Total', s.own + s.grp, 'hl'], ['Today', s.td, ''], ['Personal', s.own, ''], ['Share of splits', s.grp, '']] as const).map(([k, v, cls]) => (
@@ -724,7 +730,7 @@ function ShareSection({ T }: { T: Trip }) {
               <span className="t">{a.memberName || 'Not picked yet'}{a.userId === user?.id && <span className="tag soft">you</span>}{a.role === 'owner' && <span className="tag">owner</span>}</span>
               <span className="s">{a.displayName || 'Signed-in account'}</span>
               <span className="v" style={{ fontFamily: 'var(--f-body)', fontWeight: 500 }}>
-                {isOwner && a.userId !== user?.id && <button type="button" className="link" style={{ fontSize: 13, color: 'var(--owe)' }} disabled={busy}
+                {isOwner && a.userId !== user?.id && <button type="button" className="link" style={{ fontSize: 'var(--fs-s)', color: 'var(--owe)' }} disabled={busy}
                   onClick={() => act(() => store!.removeAccount(T.id, a.userId))}>Remove</button>}
               </span>
             </div>

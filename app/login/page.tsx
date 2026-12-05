@@ -108,7 +108,7 @@ export default function LoginPage() {
             {GOOGLE_CLIENT_ID
               ? <>
                   <GoogleButton onStart={rememberNext} onError={onGoogleError} />
-                  {err && <button className="link" type="button" style={{ alignSelf: 'center', fontSize: 13 }} onClick={google}>Google button not working? Try the other way</button>}
+                  {err && <button className="link" type="button" style={{ alignSelf: 'center', fontSize: 'var(--fs-s)' }} onClick={google}>Google button not working? Try the other way</button>}
                 </>
               : <button className="btn google" type="button" onClick={google}>Continue with Google</button>}
             <div className="or">or use email</div>

@@ -27,7 +27,7 @@ export function BudgetCard({ T, onEdit }: { T: Trip; onEdit: () => void }) {
     <section className="card">
       <div className="between"><h2>Budget</h2><button type="button" className="btn soft sm" onClick={onEdit}>Edit</button></div>
       <div className="between" style={{ alignItems: 'baseline' }}>
-        <span><b className="num" style={{ fontSize: 22 }}>{money(T, spent, T.budgetCur)}</b> <span className="muted">of {money(T, T.budget, T.budgetCur)}</span></span>
+        <span><b className="num" style={{ fontSize: 'var(--fs-xl)' }}>{money(T, spent, T.budgetCur)}</b> <span className="muted">of {money(T, T.budget, T.budgetCur)}</span></span>
         <span className={`num ${over ? 'neg' : 'pos'}`} style={{ fontWeight: 700 }}>{over ? `${money(T, -left, T.budgetCur)} over` : `${money(T, left, T.budgetCur)} left`}</span>
       </div>
       <div className="progress" style={{ height: 12 }} role="img" aria-label={`${Math.round(pct)}% of budget used`}>
@@ -246,7 +246,7 @@ export function PaySheet({ T, from, to, cents, pay, cur, onPaid, onClose }: {
         {pay.number && <button type="button" className="paycard-no" onClick={() => copy(pay.number.replace(/\s+/g, ''), 'Number')}>{pay.number} <span>Copy</span></button>}
       </div>
       <div className="between">
-        <span><span className="hint">{from} sends</span><br /><b className="num" style={{ fontSize: 24 }}>{money(T, pesos, 'PHP')}</b>
+        <span><span className="hint">{from} sends</span><br /><b className="num" style={{ fontSize: 'var(--fs-2xl)' }}>{money(T, pesos, 'PHP')}</b>
           {V !== 'PHP' && <span className="hint num"> ({money(T, cents / 100, V)})</span>}</span>
         <button type="button" className="btn ghost sm" onClick={() => copy(pesos.toFixed(2), 'Amount')}>Copy amount</button>
       </div>
@@ -263,7 +263,7 @@ export function Confetti({ fire }: { fire: number }) {
     if (!fire || !ref.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const c = ref.current, ctx = c.getContext('2d')!;
     const W = (c.width = window.innerWidth * devicePixelRatio), H = (c.height = window.innerHeight * devicePixelRatio);
-    const colors = ['#f2b632', '#1f5c46', '#ce1126', '#0038a8', '#6cc39c', '#f07a55'];
+    const colors = ['#ff6a4d', '#0f1b2d', '#ce1126', '#0038a8', '#c8f169', '#f07a55'];
     const parts = Array.from({ length: 140 }, () => ({
       x: W / 2 + (Math.random() - 0.5) * W * 0.3, y: H * 0.35, vx: (Math.random() - 0.5) * 18 * devicePixelRatio, vy: (-Math.random() * 16 - 6) * devicePixelRatio,
       r: (Math.random() * 6 + 4) * devicePixelRatio, a: Math.random() * Math.PI, va: (Math.random() - 0.5) * 0.3, col: colors[Math.floor(Math.random() * colors.length)],

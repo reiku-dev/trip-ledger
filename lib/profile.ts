@@ -50,7 +50,8 @@ export function normalizeProfile(raw: any): Profile {
     gcash: { name: s(p.gcash?.name), number: s(p.gcash?.number), qr: s(p.gcash?.qr) },
     photo: typeof p.photo === 'string' && p.photo.startsWith('data:image/') && p.photo.length < 300000 ? p.photo : '',
     appearance: {
-      accent: isTheme(p.appearance?.accent) ? p.appearance.accent : 'pine',
+      // Old color themes (pine, ocean…) become Boarding Pass, or Night Market for people who used dark mode.
+      accent: isTheme(p.appearance?.accent) ? p.appearance.accent : p.appearance?.mode === 'dark' ? 'night' : 'pass',
       mode: ['light', 'dark'].includes(p.appearance?.mode) ? p.appearance.mode : 'system',
     },
     updatedAt: typeof p.updatedAt === 'number' ? p.updatedAt : 0,

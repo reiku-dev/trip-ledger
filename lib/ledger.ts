@@ -241,11 +241,13 @@ export const conv = (T: Trip, a: number, from: string, to: string) =>
 
 export function money(T: Trip, n: number, c: string) {
   const r = Math.round(Math.abs(n) * 100) / 100;
-  const d = c !== 'PHP' && Number.isInteger(r) ? 0 : 2;
+  const d = Number.isInteger(r) ? 0 : 2; // ₱1,500 — centavos only when there are any
   return (n < -0.004 ? '−' : '') + symOf(T, c) + r.toLocaleString('en-PH', { minimumFractionDigits: d, maximumFractionDigits: 2 });
 }
-export const peso = (n: number) =>
-  '₱' + (Math.round(n * 100) / 100).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const peso = (n: number) => {
+  const r = Math.round(n * 100) / 100;
+  return '₱' + r.toLocaleString('en-PH', { minimumFractionDigits: Number.isInteger(r) ? 0 : 2, maximumFractionDigits: 2 });
+};
 
 /** "≈ ¥1,300" — empty on local trips. */
 export const alt = (T: Trip, a: number, c: string) =>
