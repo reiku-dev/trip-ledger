@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useApp } from '@/app/providers';
 import {
   alt, backupText, conv, balances, categoryTotals, curName, expensesByDay, grandTotal, isLocal, money, myStats, newId, otherCur,
-  settle, needsConfirm, toConfirm, summaryText, symOf, todayYmd, tripCountries, tripCurs, rateOf, tripDates, tripDayList, tripDays, ymd, ymdToMs, type Expense, type Trip,
+  settle, needsConfirm, toConfirm, canEditExpense, canEditPayment, isOwnerOf, summaryText, symOf, todayYmd, tripCountries, tripCurs, rateOf, tripDates, tripDayList, tripDays, ymd, ymdToMs, type Expense, type Trip,
 } from '@/lib/ledger';
 import { CATEGORIES, categoryOf, guessCategory, type CategoryId } from '@/lib/categories';
 import { countryName, flag, provinceName } from '@/lib/countries';
@@ -130,7 +130,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
       {paying && <PaySheet T={T} {...paying} onClose={() => setPaying(null)} onPaid={({ id, ref, proof }) => {
         const { from, to, cents } = paying;
         const pending = needsConfirm(T, to);
-        update(x => { x.payments.push({ id, from, to, amt: cents / 100, cur: V, at: Date.now(), fund: false, pending, ref, proof }); });
+        update(x => { x.payments.push({ id, from, to, amt: cents / 100, cur: V, at: Date.now(), fund: false, pending, ref, proof, by: T.me }); });
         if (pending) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'payment-pending', tripId: T.id, itemId: id });
         toast(pending ? `Sent to ${to} to confirm.` : `Recorded: ${from} paid ${to}.`);
       }} />}
@@ -276,7 +276,7 @@ function ExpenseRow({ T, e, onOpen }: { T: Trip; e: Expense; onOpen: (id: string
 /* ---------- Settle up ---------- */
 function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip) => void) => void; onRecord: () => void; onPay: (p: { from: string; to: string; cents: number; pay: PayInfo }) => void }) {
   const V = T.view;
-  const { toast, sb, store } = useApp();
+  const { toast, sb, store, user } = useApp();
   const t = settle(T);
   const me = T.me;
   const pend = T.payments.filter(p => p.pending);
@@ -313,7 +313,7 @@ function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip
                           {pay && <button type="button" className="btn mango sm" onClick={() => onPay({ from: f, to, cents: c, pay })}>Pay via GCash</button>}
                           <button type="button" className="btn soft sm" onClick={() => {
                             const pending = needsConfirm(T, to), pid = newId();
-                            update(x => { x.payments.push({ id: pid, from: f, to, amt: c / 100, cur: V, at: Date.now(), fund: false, pending, ref: '', proof: '' }); });
+                            update(x => { x.payments.push({ id: pid, from: f, to, amt: c / 100, cur: V, at: Date.now(), fund: false, pending, ref: '', proof: '', by: T.me }); });
                             if (pending) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'payment-pending', tripId: T.id, itemId: pid });
                             toast(pending ? `Waiting for ${to} to confirm.` : `Recorded: ${f} paid ${to}.`);
                           }}>✓ Mark paid</button>
@@ -334,7 +334,7 @@ function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip
               <span className="lead" />
               <span className="t">{p.from} → {p.fund ? 'common fund' : p.to}{p.fund && <span className="tag soft">fund</span>}{p.ref && <span className="tag soft">ref {p.ref}</span>}</span>
               <span className="s">{p.at ? new Date(p.at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) + ' · ' : ''}
-                <button type="button" className="link" style={{ fontSize: 13 }} onClick={() => update(x => { x.payments = x.payments.filter(y => y.id !== p.id); })}>Undo</button></span>
+                {canEditPayment(T, p, user?.id) && <button type="button" className="link" style={{ fontSize: 13 }} onClick={() => update(x => { x.payments = x.payments.filter(y => y.id !== p.id); })}>Undo</button>}</span>
               <span className="v">{money(T, p.amt, p.cur)}<small>{alt(T, p.amt, p.cur)}</small></span>
             </div>
           )) : <p className="empty">No payments recorded yet. Tap “Mark paid” when someone pays.</p>}
@@ -392,8 +392,9 @@ function Mine({ T, me, update }: { T: Trip; me: string; update: (fn: (t: Trip) =
 /* ---------- Add / edit expense ---------- */
 function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: string | null; update: (fn: (t: Trip) => void) => void; onClose: () => void; toast: (m: string) => void }) {
   const L = isLocal(T);
-  const { sb, store, snap } = useApp();
+  const { sb, store, snap, user } = useApp();
   const x = editId ? T.expenses.find(e => e.id === editId) : undefined;
+  const ro = !!x && !canEditExpense(T, x, user?.id);
   const [desc, setDesc] = useState(x?.desc ?? '');
   const [amt, setAmt] = useState(x ? String(x.amt) : '');
   const [cur, setCur] = useState(x?.cur ?? (L ? 'PHP' : T.lastCur));
@@ -454,7 +455,7 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
       const payer = ff ? t.fund!.holder : paid;
       const at = day ? (x?.at && ymd(x.at) === day ? x.at : (day === todayYmd() && !x ? Date.now() : ymdToMs(day))) : x?.at ?? Date.now();
       if (x) { const y = t.expenses.find(v => v.id === x.id); if (y) Object.assign(y, { desc: d, amt: amount, cur: c, paid: payer, split: ordered, category: cat, receipt, at, fromFund: ff, ...how }); }
-      else t.expenses.push({ id: expId, desc: d, amt: amount, cur: c, paid: payer, split: ordered, at, category: cat, receipt, fromFund: ff, ...how });
+      else t.expenses.push({ id: expId, desc: d, amt: amount, cur: c, paid: payer, split: ordered, at, category: cat, receipt, fromFund: ff, by: T.me, ...how });
       t.lastCur = c;
     });
     if (!x && T.accounts.length > 1) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'expense', tripId: T.id, itemId: expId });
@@ -465,10 +466,14 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
   return (
     <Sheet title={x ? 'Edit expense' : 'Add expense'} onClose={onClose}>
       <form className="stack" onSubmit={save}>
+        {ro && <p className="note">Added by <b>{x?.by}</b>. Only {x?.by}{x?.paid && x.paid !== x.by ? `, ${x.paid}` : ''} or the trip owner can change it. You can still comment.</p>}
+        <fieldset className="plain" disabled={ro}>
+        {!ro && (
         <label className={`scanbtn${scan ? ' busy' : ''}`}>
           <input type="file" accept="image/*" capture="environment" disabled={!!scan} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void scanReceipt(f); }} />
           {scan ? <><span className="scan-bar"><i style={{ width: `${Math.round(scan.p * 100)}%` }} /></span><span>Reading receipt… {Math.round(scan.p * 100)}%</span></> : <>📷 <b>Scan receipt</b><small>fills in the amount for you</small></>}
         </label>
+        )}
         {found && (
           <div className="found">
             <span>Found <b>{found.items.length} items</b>{found.service ? ' and a service charge' : ''}. Split by who had what?</span>
@@ -522,9 +527,10 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
         <SplitEditor T={T} s={sp} set={v => { setSp(v); setErr(''); }} amt={a > 0 ? a : 0} cur={L ? 'PHP' : cur} payer={fromFund && T.fund ? T.fund.holder : paid} />
         <ReceiptField T={T} expenseId={expId} value={receipt} onChange={setReceipt} />
         <p className="err" role="alert">{err}</p>
-        <button className="btn mango block" type="submit">{x ? 'Save changes' : 'Add expense'}</button>
+        {!ro && <button className="btn mango block" type="submit">{x ? 'Save changes' : 'Add expense'}</button>}
+        </fieldset>
         {x && <Comments T={T} expId={x.id} update={update} />}
-        {x && (confirmDel ? (
+        {x && !ro && (confirmDel ? (
           <div className="foot"><span className="small">Delete this expense?</span>
             <button type="button" className="btn danger sm" onClick={() => { update(t => { t.expenses = t.expenses.filter(e => e.id !== x.id); }); toast('Expense deleted.'); onClose(); }}>Delete</button>
             <button type="button" className="btn ghost sm" onClick={() => setConfirmDel(false)}>Cancel</button></div>
@@ -548,7 +554,7 @@ function PaymentSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip) 
     if (from === to) return setErr('Pick two different people.');
     if (!(a > 0)) return setErr('Enter an amount greater than 0.');
     const pid = newId(), pending = needsConfirm(T, to);
-    update(t => { t.payments.push({ id: pid, from, to, amt: a, cur: isLocal(T) ? 'PHP' : cur, at: Date.now(), fund: false, pending, ref: '', proof: '' }); });
+    update(t => { t.payments.push({ id: pid, from, to, amt: a, cur: isLocal(T) ? 'PHP' : cur, at: Date.now(), fund: false, pending, ref: '', proof: '', by: T.me }); });
     if (pending) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'payment-pending', tripId: T.id, itemId: pid });
     onClose();
   }
@@ -576,7 +582,7 @@ function SettingsSheet({ T, update, onClose, onBudget, onFund }: { T: Trip; upda
   const { store, toast, user } = useApp();
   const router = useRouter();
   const L = isLocal(T);
-  const isOwner = !T.ownerId || T.ownerId === user?.id;
+  const isOwner = isOwnerOf(T, user?.id);
   const [newMember, setNewMember] = useState('');
   const [memErr, setMemErr] = useState('');
   const [provOpen, setProvOpen] = useState(false);
@@ -613,12 +619,12 @@ function SettingsSheet({ T, update, onClose, onBudget, onFund }: { T: Trip; upda
         <div className="chips">
           {T.members.map(m => (
             <span className="chip" key={m}><button type="button" style={{ font: 'inherit', fontSize: 'inherit', color: 'inherit', padding: 0, border: 0, background: 'none' }} aria-label={`Rename ${m}`} onClick={() => setRenaming(m)}>{m}</button>{T.accounts.some(a => a.memberName === m) && <span className="tag soft" title="Has joined with an account">joined</span>}
-              <button type="button" aria-label={`Remove ${m}`} onClick={() => {
+              {isOwner && <button type="button" aria-label={`Remove ${m}`} onClick={() => {
                 if (T.fund?.holder === m) { setMemErr(`${m} holds the common fund. Pick someone else to hold it first.`); return; }
                 if (T.accounts.some(a => a.memberName === m)) { setMemErr(`${m} has joined the trip with an account. Remove their account first.`); return; }
                 if (T.expenses.some(x => x.paid === m || x.split.includes(m)) || T.payments.some(p => p.from === m || p.to === m)) { setMemErr(`${m} is part of an expense or payment. Edit those first.`); return; }
                 update(t => { t.members = t.members.filter(x => x !== m); t.flights.forEach(f => { f.who = f.who.filter(x => x !== m); }); });
-              }}>×</button></span>
+              }}>×</button>}</span>
           ))}
         </div>
         <form className="row" style={{ alignItems: 'center' }} onSubmit={e => {
@@ -676,7 +682,7 @@ function ShareSection({ T }: { T: Trip }) {
   const { store, snap, toast, user } = useApp();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const isOwner = !T.ownerId || T.ownerId === user?.id;
+  const isOwner = isOwnerOf(T, user?.id);
   const link = T.inviteCode ? `${typeof location !== 'undefined' ? location.origin : ''}/join?code=${T.inviteCode}` : '';
   if (!snap.sharing) return (
     <div className="field"><span className="label">Share with your group</span>
@@ -697,11 +703,12 @@ function ShareSection({ T }: { T: Trip }) {
               try { await navigator.clipboard.writeText(link); toast('Invite link copied.'); } catch { setErr('Copy the link above.'); }
             }}>Share link</button>
             <button className="btn ghost sm" type="button" onClick={async () => { try { await navigator.clipboard.writeText(link); toast('Invite link copied.'); } catch { setErr('Copy the link above.'); } }}>Copy</button>
-            <button className="btn ghost sm" type="button" disabled={busy} onClick={() => act(() => store!.stopInvite(T.id))}>Turn off link</button>
+            {isOwner && <button className="btn ghost sm" type="button" disabled={busy} onClick={() => act(() => store!.stopInvite(T.id))}>Turn off link</button>}
           </div>
         </>
       ) : (
-        <button className="btn soft" type="button" disabled={busy} onClick={() => act(() => store!.createInvite(T.id))}>{busy ? 'Creating…' : 'Create invite link'}</button>
+        isOwner ? <button className="btn soft" type="button" disabled={busy} onClick={() => act(() => store!.createInvite(T.id))}>{busy ? 'Creating…' : 'Create invite link'}</button>
+          : <p className="hint">Ask the trip owner to turn on the invite link.</p>
       )}
       {T.accounts.length > 0 && (
         <div className="list">

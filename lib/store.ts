@@ -25,12 +25,14 @@ export interface StoreSnapshot {
   media: boolean;
   /** false until the comments SQL (0008) has been run */
   social: boolean;
+  /** a message to show once (e.g. a change the server refused) */
+  notice: string;
 }
 
 export interface Buddy { userId: string; displayName: string; memberName: string; trips: number }
 
 type Op =
-  | { k: 'trip'; id: string; data: Record<string, unknown>; isNew: boolean }
+  | { k: 'trip'; id: string; data: Record<string, unknown>; isNew: boolean; patch?: Patch }
   | { k: 'deltrip'; id: string }
   | { k: 'leave'; id: string }
   | { k: 'item'; tripId: string; id: string; kind: ItemKind; data: Expense | Payment | Comment | LogEntry }
@@ -47,6 +49,46 @@ const opKey = (o: Op) =>
   o.k === 'item' || o.k === 'delitem' ? `item:${o.tripId}:${o.id}` : o.k === 'me' ? `me:${o.tripId}` : `${o.k === 'legacy' ? 'trip' : o.k}:${o.id}`;
 const opTrip = (o: Op) => ('tripId' in o ? o.tripId : o.id);
 
+/* ----- Sending only what changed in a trip's details, so the server can merge edits from several people ----- */
+type Patch = { set: Record<string, unknown>; lists: Record<string, { upd: { id: string }[]; del: string[] }>; journal?: { upd: Record<string, unknown>; del: string[] } };
+const LISTS = ['plan', 'flights', 'checklist'];
+const hasId = (v: unknown): v is { id: string }[] => Array.isArray(v) && v.every(x => x && typeof x === 'object' && typeof (x as { id?: unknown }).id === 'string');
+
+export function makePatch(prev: Record<string, unknown>, next: Record<string, unknown>): Patch | null {
+  const p: Patch = { set: {}, lists: {} };
+  for (const k of new Set([...Object.keys(prev), ...Object.keys(next)])) {
+    const a = prev[k], b = next[k];
+    if (same(a, b)) continue;
+    if (LISTS.includes(k) && hasId(a) && hasId(b)) {
+      const old = new Map(a.map(x => [x.id, x]));
+      const upd = b.filter(x => !same(x, old.get(x.id)));
+      const del = a.filter(x => !b.some(y => y.id === x.id)).map(x => x.id);
+      if (upd.length || del.length) p.lists[k] = { upd, del };
+    } else if (k === 'journal' && a && b && typeof a === 'object' && typeof b === 'object') {
+      const A = a as Record<string, unknown>, B = b as Record<string, unknown>;
+      const upd = Object.fromEntries(Object.entries(B).filter(([d, v]) => !same(v, A[d])));
+      const del = Object.keys(A).filter(d => !(d in B));
+      p.journal = { upd, del };
+    } else p.set[k] = b;
+  }
+  return Object.keys(p.set).length || Object.keys(p.lists).length || p.journal ? p : null;
+}
+
+/** Two patches waiting to be sent become one; the later change wins. */
+export function mergePatch(a: Patch, b: Patch): Patch {
+  const lists: Patch['lists'] = { ...a.lists };
+  for (const [k, v] of Object.entries(b.lists)) {
+    const prev = lists[k] ?? { upd: [], del: [] };
+    const upd = [...prev.upd.filter(x => !v.upd.some(y => y.id === x.id) && !v.del.includes(x.id)), ...v.upd];
+    lists[k] = { upd, del: [...new Set([...prev.del.filter(id => !v.upd.some(y => y.id === id)), ...v.del])] };
+  }
+  const journal = a.journal || b.journal ? {
+    upd: Object.fromEntries(Object.entries({ ...(a.journal?.upd ?? {}), ...(b.journal?.upd ?? {}) }).filter(([d]) => !(b.journal?.del ?? []).includes(d))),
+    del: [...new Set([...(a.journal?.del ?? []).filter(d => !(d in (b.journal?.upd ?? {}))), ...(b.journal?.del ?? [])])],
+  } : undefined;
+  return { set: { ...a.set, ...b.set }, lists, ...(journal ? { journal } : {}) };
+}
+
 export class TripStore {
   private trips: Record<string, Trip> = {};
   private pending: Record<string, Op> = {};
@@ -56,6 +98,10 @@ export class TripStore {
   /** false until 0005_media.sql has been run */
   media = true;
   social = true;
+  private patchRpc = true;
+  /** A one-off message for the person, e.g. when the server refused a change. */
+  notice = '';
+  clearNotice() { this.notice = ''; }
   private myPay: PayInfo | null = null;
   private pushedPay = '';
   private sync: SyncState = 'idle';
@@ -96,7 +142,7 @@ export class TripStore {
 
   /* ----- subscription ----- */
   private makeSnap(): StoreSnapshot {
-    return { trips: this.trips, loaded: this.loaded, sync: this.sync, error: this.error, sharing: this.sharing, media: this.media, social: this.social };
+    return { trips: this.trips, loaded: this.loaded, sync: this.sync, error: this.error, sharing: this.sharing, media: this.media, social: this.social, notice: this.notice };
   }
   private emit() { this.snap = this.makeSnap(); this.listeners.forEach(f => f(this.snap)); }
   getSnapshot = () => this.snap;
@@ -188,7 +234,10 @@ export class TripStore {
   /* ----- writes ----- */
   private queue(op: Op, persist = true) {
     const key = opKey(op);
-    if (op.k === 'trip' && this.pending[key]?.k === 'trip') op = { ...op, isNew: op.isNew || (this.pending[key] as { isNew: boolean }).isNew };
+    if (op.k === 'trip' && this.pending[key]?.k === 'trip') {
+      const was = this.pending[key] as Extract<Op, { k: 'trip' }>;
+      op = { ...op, isNew: op.isNew || was.isNew, patch: was.patch && op.patch ? mergePatch(was.patch, op.patch) : undefined };
+    }
     if (!(key in this.pending)) this.order.push(key);
     this.pending[key] = op;
     if (persist) this.writeCache();
@@ -204,7 +253,8 @@ export class TripStore {
         this.queue({ k: 'trip', id: t.id, data: meta, isNew: true });
         if (t.me) this.queue({ k: 'me', tripId: t.id, name: t.me });
       } else {
-        if (!same(meta, tripMeta(prev))) this.queue({ k: 'trip', id: t.id, data: meta, isNew: false });
+        const before = tripMeta(prev) as unknown as Record<string, unknown>;
+        if (!same(meta, before)) this.queue({ k: 'trip', id: t.id, data: meta, isNew: false, patch: makePatch(before, meta) ?? undefined });
         if (t.me !== prev.me) this.queue({ k: 'me', tripId: t.id, name: t.me });
       }
       // Every change to expenses and payments also goes into the trip's activity feed.
@@ -356,6 +406,13 @@ export class TripStore {
             return null;
           }
         }
+        if (op.patch && this.patchRpc) {
+          const r = await sb.rpc('patch_trip', { t: op.id, p: op.patch });
+          if (!r.error) return null;
+          // 0009_safety.sql hasn't been run yet: save the whole trip like before.
+          if (/patch_trip|PGRST202|42883/.test((r.error.message || '') + (r.error.code || ''))) this.patchRpc = false;
+          else return r.error;
+        }
         return (await sb.from('trips').update({ data: op.data, updated_at: now }).eq('id', op.id)).error;
       }
       case 'me':
@@ -387,6 +444,13 @@ export class TripStore {
         // 0008_comments.sql hasn't been run: comments and activity stay on this phone for now.
         this.social = false;
         error = null;
+      }
+      if (error && /owner_only/.test(error.message || '')) {
+        // Only the trip owner can do that: drop the change and reload the trip as it is on the server.
+        this.notice = (error.message.split('owner_only:')[1] || 'Only the trip owner can do that.').trim().replace(/^./, c => c.toUpperCase()) + '.';
+        delete this.pending[key]; this.order = this.order.filter(k => k !== key); this.writeCache();
+        void this.refresh();
+        continue;
       }
       if (error && missingTable(error) && op.k !== 'legacy') {
         // The shared-trips SQL hasn't been run: fall back to saving whole trips.

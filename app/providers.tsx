@@ -8,6 +8,7 @@ import { TripStore, type StoreSnapshot } from '@/lib/store';
 import { EMPTY_PROFILE, ProfileStore, type Profile, type ProfileSnap } from '@/lib/profile';
 import BottomNav from '@/components/BottomNav';
 import SideNav from '@/components/SideNav';
+import { installErrorHandlers, reportError, setErrorClient } from '@/lib/errors';
 import { applyTheme } from '@/lib/themes';
 
 interface AppCtx {
@@ -23,7 +24,7 @@ interface AppCtx {
   signOut: () => Promise<void>;
 }
 
-const EMPTY: StoreSnapshot = { trips: {}, loaded: false, sync: 'idle', error: '', sharing: false, media: false, social: true };
+const EMPTY: StoreSnapshot = { trips: {}, loaded: false, sync: 'idle', error: '', sharing: false, media: false, social: true, notice: '' };
 const EMPTY_P: ProfileSnap = { profile: EMPTY_PROFILE, loaded: false, sync: 'idle' };
 const Ctx = createContext<AppCtx | null>(null);
 const noopSub = () => () => {};
@@ -116,6 +117,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  useEffect(() => { if (snap.notice && store) { toast(snap.notice); store.clearNotice(); } }, [snap.notice, store]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Report crashes and sync failures (not being offline) so they can be fixed.
+  useEffect(() => { setErrorClient(sb); installErrorHandlers(); }, [sb]);
+  useEffect(() => { if (snap.sync === 'error' && snap.error) reportError(new Error(snap.error), 'Sync'); }, [snap.sync, snap.error]);
   const showNav = !!user && NAV_PAGES.includes(pathname);
   // On wide screens the menu is a sidebar on every signed-in page.
   const showSide = !!user && !/^\/(login|auth|reset-password)/.test(pathname);

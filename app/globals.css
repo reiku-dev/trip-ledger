@@ -971,3 +971,5 @@ span.fbody { cursor: default; }
 .rr-l .muted { font-family: var(--f-num); font-size: 12.5px; margin-left: 4px; }
 .stop { display: flex; flex-direction: column; gap: 4px; }
 .stop > .link { align-self: flex-end; font-size: 13px; margin-top: -2px; }
+fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+fieldset.plain:disabled { opacity: .75; }

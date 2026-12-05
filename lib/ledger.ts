@@ -15,6 +15,7 @@ export interface Expense {
   fromFund: boolean; // paid from the common fund (`paid` is the fund holder)
   /** How the cost is divided among `split`. Equal unless set. */
   mode: SplitMode;
+  by: string; // who added it (member name); '' for older expenses
   vals: Record<string, number>; // exact: amount each (expense currency) · percent: % each · shares: share count each
   items: BillItem[]; // by item: what each person had
   extra: number; // by item: service charge, tax or tip on top of the items (expense currency)
@@ -37,6 +38,7 @@ export interface Payment {
   pending: boolean; // sent, but the person paid hasn't confirmed it yet: doesn't count until they do
   ref: string; // GCash or bank reference number
   proof: string; // storage path of a screenshot of the transfer
+  by: string; // who recorded it
 }
 
 /** An account that can open a shared trip. */
@@ -159,6 +161,7 @@ export function normalize(raw: any): Trip {
         category: isCategory(e.category) ? e.category : guessCategory(String(e.desc || '')),
         receipt: typeof e.receipt === 'string' ? e.receipt : '',
         fromFund: !!e.fromFund,
+        by: typeof e.by === 'string' ? e.by.slice(0, 40) : '',
         ...splitFields(e, members),
       })),
     payments: (Array.isArray(t.payments) ? t.payments : [])
@@ -174,6 +177,7 @@ export function normalize(raw: any): Trip {
         pending: !!p.pending,
         ref: String(p.ref || '').trim().slice(0, 40),
         proof: typeof p.proof === 'string' ? p.proof : '',
+        by: typeof p.by === 'string' ? p.by.slice(0, 40) : '',
       })),
     budget: pos(t.budget) ?? 0,
     budgetCur: pickCur(t.budgetCur),
@@ -577,3 +581,10 @@ export function activityBetween(prev: Trip, next: Trip, by: string): LogEntry[] 
   if (out.length > 6) return [{ id: newId(), by, act: 'edit', kind: 'trip', ref: '', what: `${out.length} expenses and payments`, amt: 0, cur: 'PHP', at }];
   return out;
 }
+
+/* ---------- Who can change what ---------- */
+/** The trip owner (or anyone on a trip that isn't shared). */
+export const isOwnerOf = (T: Trip, userId: string | undefined) => !T.ownerId || T.ownerId === userId || T.accounts.length <= 1;
+/** The owner, whoever added it, or whoever paid can change or delete an expense. Older ones (no "by") are open to all. */
+export const canEditExpense = (T: Trip, e: Expense, userId: string | undefined) => isOwnerOf(T, userId) || !e.by || e.by === T.me || e.paid === T.me;
+export const canEditPayment = (T: Trip, p: Payment, userId: string | undefined) => isOwnerOf(T, userId) || !p.by || [p.by, p.from, p.to].includes(T.me);

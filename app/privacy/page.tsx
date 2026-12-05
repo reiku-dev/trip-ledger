@@ -7,20 +7,52 @@ export default function PrivacyPage() {
     <section className="card stack prose">
       <Link className="back" href="/">‹ Trip Ledger</Link>
       <h1>Privacy Policy</h1>
-      <p className="hint">Last updated December 4, 2026</p>
-      <p>Trip Ledger is a personal app for splitting trip expenses. This page explains what it stores and why.</p>
+      <p className="hint">Last updated December 5, 2026</p>
+      <p>Trip Ledger is a personal app for planning trips and splitting trip expenses with friends. This page explains what it stores, who can see it, and how to delete it. We follow the Philippine Data Privacy Act of 2012 (Republic Act No. 10173).</p>
+
       <h2>What we collect</h2>
       <ul>
         <li><b>Account details:</b> your email address and, if you sign in with Google, your name and email from your Google account. We use them only to sign you in.</li>
-        <li><b>Trip data you enter:</b> trip names, destinations, dates, the names of people you add, expenses, amounts, exchange rates and payments.</li>
-        <li><b>Profile details you choose to add:</b> home city, nationality, passport details (name, number, issue and expiry dates), visas, an emergency contact, and places you mark as visited.</li>
+        <li><b>Trip data you enter:</b> trip names, countries and places, dates, the names of people you add, expenses, items on a bill, amounts, currencies, exchange rates, payments, the common fund, the plan, checklist, journal and budget.</li>
+        <li><b>Flights:</b> airline, flight number, airports, terminals and times you add.</li>
+        <li><b>Photos and files you upload:</b> trip cover photos, receipt photos, payment proof (such as a GCash or bank screenshot) and payment QR codes.</li>
+        <li><b>Comments and activity:</b> comments on expenses and a short log of changes (for example, &ldquo;Ana added Dinner&rdquo;), so everyone on a trip can see what changed.</li>
+        <li><b>Profile details you choose to add:</b> home city, nationality, passport details (name, number, issue and expiry dates), visas, an emergency contact, and places you mark as visited. These are sensitive personal information under the Data Privacy Act, and they are always optional.</li>
+        <li><b>Notifications:</b> if you turn on push notifications, your browser gives us a subscription address so we can send you alerts (for example, a new expense or a flight reminder). It doesn&apos;t include your phone number or contacts.</li>
+        <li><b>Error reports:</b> if the app crashes or something fails, it sends a short report: the error message, the page, your browser and device type, and the app version. Reports don&apos;t include your trip data.</li>
       </ul>
+
       <h2>How it is used</h2>
-      <p>Your data is used only to run the app for you: showing your trips, splitting costs and syncing between your devices. We don&apos;t sell it, share it with advertisers, or use it for tracking.</p>
-      <h2>Where it is stored</h2>
-      <p>Data is stored with Supabase (database and sign-in) and the app is hosted on Vercel. A copy of your trips is also kept on your device so the app works offline. Each account can only see its own trips and profile; passport details are never shown to other users.</p>
+      <p>Your data is used only to run the app for you: showing your trips, splitting costs, syncing between your devices and the people on your trips, sending the notifications you turned on, and fixing bugs. We don&apos;t sell it, share it with advertisers, or use it for tracking or profiling.</p>
+
+      <h2>Who can see it</h2>
+      <ul>
+        <li><b>People on your trip</b> can see and edit that trip&apos;s details, expenses, payments, photos, receipts, comments and activity. Anyone with a trip&apos;s invite link can join it, so only share the link with people you trust. The trip owner can turn the link off and remove members.</li>
+        <li><b>Your profile, passport details, visas and emergency contact</b> are visible only to you. They are never shown to other users, even people on the same trip.</li>
+        <li><b>Error reports</b> are readable only by the app owner.</li>
+      </ul>
+
+      <h2>Where it is stored and who processes it</h2>
+      <ul>
+        <li><b>Supabase</b> stores the database, sign-in and uploaded photos.</li>
+        <li><b>Vercel</b> hosts the app.</li>
+        <li><b>Google</b> handles sign-in with Google and delivers push notifications to Android and Chrome. <b>Apple</b> and <b>Mozilla</b> deliver them on their browsers.</li>
+        <li><b>Open-Meteo</b> (weather), <b>OpenStreetMap Nominatim</b> (finding places on the map) and <b>ExchangeRate-API</b> (currency rates) receive only a place name, coordinates or a currency code, never your personal details.</li>
+        <li>The flight <b>Status</b> and <b>History</b> links open Google or Flightradar24 in your browser with the flight number. Nothing is sent to them unless you tap a link.</li>
+      </ul>
+      <p>Some of these services store data outside the Philippines. A copy of your trips is also kept on your device so the app works offline. Receipt scanning reads the photo on your own device; the text isn&apos;t sent anywhere to be read.</p>
+
+      <h2>How long we keep it</h2>
+      <p>Trip data, photos and your profile are kept until you delete them or your account. Error reports are kept for up to 90 days. Notification subscriptions are removed when you turn notifications off or when they stop working.</p>
+
+      <h2>Your rights</h2>
+      <p>Under the Data Privacy Act you can ask what data we hold about you, get a copy, correct it, object to its use, or have it deleted. You can see and correct most of it directly in the app, and you can download a trip as a report. You can also complain to the National Privacy Commission (privacy.gov.ph).</p>
+
       <h2>Deleting your data</h2>
-      <p>You can delete any trip inside the app. To delete your account and all its data, go to <b>Profile → Delete my account</b>, or open <Link href="/delete-account">mytrip-ledger.vercel.app/delete-account</Link>. This removes your profile, passport details, the trips you created, and your place on trips others shared with you. If you can&apos;t sign in, contact the app owner using the support email shown on Google&apos;s sign-in screen.</p>
+      <p>You can delete any expense, payment, photo or trip inside the app. To delete your account and all its data, go to <b>Profile → Delete my account</b>, or open <Link href="/delete-account">mytrip-ledger.vercel.app/delete-account</Link>. This removes your profile, passport details, notification subscriptions, the trips you created, and your place on trips others shared with you. If you can&apos;t sign in, contact the app owner using the support email shown on Google&apos;s sign-in screen.</p>
+
+      <h2>Changes</h2>
+      <p>If this policy changes, we&apos;ll update the date at the top of this page.</p>
     </section>
   );
 }
