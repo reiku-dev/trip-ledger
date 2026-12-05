@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useApp } from '@/app/providers';
-import { disablePush, enablePush, pushReady, pushState } from '@/lib/push';
+import { disablePush, enablePush, pushReady, pushState, sendTest } from '@/lib/push';
 import { platform } from './InstallPrompt';
 
 function usePush() {
@@ -13,32 +13,44 @@ function usePush() {
 
 const WHAT = ['A friend adds an expense to your trip', 'Someone says they paid you (so you can confirm)', 'Your payment is confirmed', 'Someone adds you to a trip', 'Your flight is tomorrow'];
 
-/** Notifications section on the profile. */
+/** Notifications row on the profile: a switch, a test button, and what you'll get on request. */
 export function NotifyCard() {
   const { sb, toast } = useApp();
   const [state, setState] = usePush();
   const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState(false);
   if (!pushReady() || !state) return null;
   const p = platform();
   const iosNeedsInstall = p.ios && !p.standalone;
-  async function on() {
-    if (!sb) return;
+  const can = !iosNeedsInstall && state !== 'unsupported' && state !== 'blocked';
+  async function flip() {
+    if (!sb || busy) return;
     setBusy(true);
-    try { await enablePush(sb); setState('on'); toast('Notifications are on.'); } catch (e) { toast((e as Error).message); setState(await pushState()); }
+    try {
+      if (state === 'on') { await disablePush(sb); setState('off'); toast('Notifications are off on this phone.'); }
+      else { await enablePush(sb); setState('on'); toast('Notifications are on.'); }
+    } catch (e) { toast((e as Error).message); setState(await pushState()); }
     setBusy(false);
   }
   return (
-    <section className="card">
-      <div className="between"><h2>Notifications</h2>{state === 'on' && <span className="tag soft">On</span>}</div>
-      {iosNeedsInstall ? <p className="hint">On iPhone, add Trip Ledger to your Home Screen first (Share → Add to Home Screen), open it from there, then turn on notifications here.</p>
-        : state === 'unsupported' ? <p className="hint">This browser can’t show notifications. Open Trip Ledger in Chrome (or install the app) to get them.</p>
-        : state === 'blocked' ? <p className="hint">Notifications are blocked for this site. Allow them in your browser’s site settings, then come back here.</p>
-        : (<>
-          <ul className="notify-list">{WHAT.map(w => <li key={w}>{w}</li>)}</ul>
-          {state === 'on'
-            ? <button type="button" className="btn ghost block" disabled={busy} onClick={async () => { if (!sb) return; setBusy(true); await disablePush(sb).catch(() => {}); setState('off'); setBusy(false); }}>Turn off on this phone</button>
-            : <button type="button" className="btn mango block" disabled={busy} onClick={on}>{busy ? 'Turning on…' : 'Turn on notifications'}</button>}
-        </>)}
+    <section className="card notify">
+      <div className="notify-row">
+        <span className="notify-i" aria-hidden="true">🔔</span>
+        <span className="notify-t"><b>Notifications</b>
+          <small>{iosNeedsInstall ? 'Add the app to your Home Screen first' : state === 'unsupported' ? 'Not available in this browser' : state === 'blocked' ? 'Blocked in your browser settings' : state === 'on' ? 'On for this phone' : 'Off'}</small></span>
+        {can && <button type="button" role="switch" aria-checked={state === 'on'} aria-label="Notifications" className="switch" disabled={busy} onClick={flip}><i /></button>}
+      </div>
+      <div className="notify-links">
+        {state === 'on' && <button type="button" className="link" disabled={busy} onClick={async () => {
+          if (!sb) return;
+          setBusy(true);
+          try { await sendTest(sb); toast('Test sent. It should pop up in a few seconds.'); } catch (e) { toast((e as Error).message); }
+          setBusy(false);
+        }}>Send a test</button>}
+        <button type="button" className="link" onClick={() => setInfo(v => !v)}>{info ? 'Hide' : 'What you’ll get'}</button>
+      </div>
+      {info && <ul className="notify-list">{WHAT.map(w => <li key={w}>{w}</li>)}</ul>}
+      {info && iosNeedsInstall && <p className="hint">On iPhone: Share → Add to Home Screen, open Trip Ledger from there, then turn this on.</p>}
     </section>
   );
 }

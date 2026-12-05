@@ -869,3 +869,16 @@ span.fbody { cursor: default; }
 .bill-extra .row { flex-wrap: nowrap; }
 .bill-extra input { flex: 1 1 auto; min-width: 90px; }
 .bill-extra .btn { flex: 0 0 auto; width: auto; padding-inline: 14px; }
+.card.notify { padding-block: 12px; }
+.notify-row { display: flex; align-items: center; gap: 12px; }
+.notify-i { font-size: 22px; }
+.notify-t { flex: 1; display: flex; flex-direction: column; }
+.notify-t b { font-size: 16px; }
+.notify-t small { font-size: 13px; color: var(--muted); }
+.notify-links { display: flex; gap: 16px; margin: 6px 0 0 34px; font-size: 13.5px; }
+.notify .notify-list { margin: 8px 0 0 34px; padding-left: 16px; font-size: 13px; }
+.switch { position: relative; width: 50px; height: 30px; border-radius: 15px; border: 0; background: var(--line); cursor: pointer; flex: 0 0 auto; transition: background .2s; padding: 0; }
+.switch i { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .2s; }
+.switch[aria-checked=true] { background: var(--pine); }
+.switch[aria-checked=true] i { transform: translateX(20px); }
+.switch:disabled { opacity: .6; }

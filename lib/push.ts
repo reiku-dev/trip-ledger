@@ -48,6 +48,16 @@ export async function disablePush(sb: SupabaseClient) {
 
 type Event = { event: 'expense' | 'payment-pending' | 'payment-confirmed' | 'buddy-added'; tripId: string; itemId?: string; userId?: string };
 
+/** Ask the server to send a sample notification to this account's phones. */
+export async function sendTest(sb: SupabaseClient) {
+  const { data } = await sb.auth.getSession();
+  const r = await fetch('/api/push', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token || ''}` }, body: JSON.stringify({ event: 'test' }) });
+  if (r.status === 501) throw new Error('The server keys aren’t set in Vercel yet (VAPID_PRIVATE_KEY and SUPABASE_SERVICE_ROLE_KEY), or it needs a redeploy.');
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('Couldn’t send the test. Try again in a minute.');
+  if (!j.sent) throw new Error('Sent, but no phone was found. Turn notifications off and on again on this phone.');
+}
+
 /** Tell the trip's other people. Waits for the change to reach the server first; never throws. */
 export async function ping(sb: SupabaseClient | null, flush: (() => Promise<void>) | undefined, e: Event) {
   if (!sb || !KEY) return;

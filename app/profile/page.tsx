@@ -86,7 +86,6 @@ export default function ProfilePage() {
         <div className="stat"><span className="k">Total spent</span><span className="v sm">{peso(trips.reduce((s, t) => s + tripTotalPHP(t), 0)).replace(/\.\d\d$/, '')}</span><small>all trips</small></div>
       </div>
 
-      <NotifyCard />
 
       <section className="card">
         <div className="between"><h2>About you</h2><button className="btn soft sm" type="button" onClick={() => setSheet('about')}>Edit</button></div>
@@ -153,6 +152,8 @@ export default function ProfilePage() {
           <span className="v" style={{ fontFamily: 'var(--f-body)', color: 'var(--muted)' }}>›</span>
         </button>
       </section>
+
+      <NotifyCard />
 
       <section className="card">
         <h2>Your data</h2>

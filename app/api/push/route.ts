@@ -5,7 +5,7 @@ import { amount, pushConfig, sendTo } from '@/lib/push-server';
 // what's saved in the database, so a phone can only trigger true notifications for its own trips.
 export const dynamic = 'force-dynamic';
 
-type Body = { event: 'expense' | 'payment-pending' | 'payment-confirmed' | 'buddy-added'; tripId: string; itemId?: string; userId?: string };
+type Body = { event: 'expense' | 'payment-pending' | 'payment-confirmed' | 'buddy-added' | 'test'; tripId: string; itemId?: string; userId?: string };
 
 export async function POST(req: Request) {
   const cfg = pushConfig();
@@ -16,6 +16,11 @@ export async function POST(req: Request) {
   const me = u.user?.id;
   if (!me) return NextResponse.json({ ok: false }, { status: 401 });
   const b = (await req.json().catch(() => null)) as Body | null;
+  if (b?.event === 'test') {
+    // A sample notification to your own phones, so you can see what they look like.
+    const sent = await sendTo(admin, [me], { title: 'TAIWAN TRIP', body: 'Ronna added Bubble tea · ₱180 (this is a test notification)', url: '/profile', tag: 'test' });
+    return NextResponse.json({ ok: true, sent });
+  }
   if (!b?.tripId || !b.event) return NextResponse.json({ ok: false }, { status: 400 });
 
   const [{ data: trip }, { data: members }] = await Promise.all([
