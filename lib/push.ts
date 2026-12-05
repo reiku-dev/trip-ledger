@@ -1,13 +1,14 @@
 // Phone side of notifications: turning them on or off, and telling the server something happened.
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-const KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || '';
+// Pasted keys often pick up spaces, line breaks, quotes or backticks: keep only the key itself.
+const KEY = (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || '').replace(/[^A-Za-z0-9_\-+/=]/g, '').replace(/=+$/, '');
 export const pushReady = () => !!KEY;
 export const pushSupported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
 function keyBytes(b64: string) {
   const s = atob((b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from(s, c => c.charCodeAt(0));
+  return Uint8Array.from(s, c => c.charCodeAt(0)) as Uint8Array<ArrayBuffer>;
 }
 
 export async function pushState(): Promise<'on' | 'off' | 'blocked' | 'unsupported'> {
@@ -23,7 +24,15 @@ export async function enablePush(sb: SupabaseClient) {
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') throw new Error('Notifications are blocked. Allow them in your browser’s site settings.');
   const reg = await navigator.serviceWorker.ready;
-  const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(KEY) }));
+  let bytes: Uint8Array<ArrayBuffer>;
+  try { bytes = keyBytes(KEY); } catch { bytes = new Uint8Array(); }
+  // A public key is 65 bytes starting with 4 (87 characters). The private key is shorter (43).
+  if (bytes.length !== 65 || bytes[0] !== 4) {
+    throw new Error(KEY.length === 43
+      ? 'The key in Vercel is the PRIVATE key. NEXT_PUBLIC_VAPID_PUBLIC_KEY needs the public one (87 characters, starts with B).'
+      : `The public key in Vercel looks wrong (${KEY.length} characters, should be 87 and start with B). Paste it again, then redeploy.`);
+  }
+  const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }));
   const j = sub.toJSON();
   const { error } = await sb.from('push_subs').upsert({ endpoint: sub.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth }, { onConflict: 'endpoint' });
   if (error) throw new Error(/push_subs|does not exist|PGRST205/.test(error.message) ? 'Run 0007_push.sql in Supabase first.' : error.message);
