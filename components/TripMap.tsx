@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { geoBounds, geoCentroid, geoMercator, geoPath } from 'd3-geo';
 import type { Feature, Geometry } from 'geojson';
-import { isLocal, type Trip } from '@/lib/ledger';
+import { isLocal, tripCountries, type Trip } from '@/lib/ledger';
 import { countryName, provinceName } from '@/lib/countries';
 import { geocode, knownCoord, type LonLat } from '@/lib/geo';
 import { loadMap } from './MapView';
@@ -15,25 +15,31 @@ const W = 600, H = 400;
 export default function TripMap({ T, onEdit }: { T: Trip; onEdit: () => void }) {
   const L = isLocal(T);
   const kind = L ? 'ph' : 'world';
-  const cc = L ? 'PH' : T.countryCode;
+  const ccs = L ? ['PH'] : tripCountries(T);
+  const cc = ccs[0] || '';
   const [feats, setFeats] = useState<MF[] | null>(null);
   const [coords, setCoords] = useState<Record<string, LonLat | null>>({});
   const [offline, setOffline] = useState(false);
 
   useEffect(() => { let ok = true; loadMap(kind).then(f => { if (ok) setFeats(f as MF[]); }).catch(() => {}); return () => { ok = false; }; }, [kind]);
 
-  const placesKey = cc + '|' + T.places.join('|');
+  const placesKey = ccs.join(',') + '|' + T.places.join('|');
   useEffect(() => {
     if (!cc) return;
     let ok = true;
     const now: Record<string, LonLat | null> = {};
-    for (const p of T.places) { const c = knownCoord(cc, p); if (c !== undefined) now[p] = c; }
+    for (const p of T.places) for (const k of ccs) { const c = knownCoord(k, p); if (c) { now[p] = c; break; } if (c === null && k === ccs[ccs.length - 1]) now[p] = null; }
     setCoords(now);
     setOffline(false);
     (async () => {
       for (const p of T.places) {
         if (p in now) continue;
-        try { const c = await geocode(cc, p); if (ok) setCoords(v => ({ ...v, [p]: c })); }
+        try {
+          // Look the place up in each of the trip's countries until one knows it.
+          let c: LonLat | null = null;
+          for (const k of ccs) { c = await geocode(k, p); if (c) break; }
+          if (ok) setCoords(v => ({ ...v, [p]: c }));
+        }
         catch { if (ok) setOffline(true); }
       }
     })();
@@ -47,7 +53,7 @@ export default function TripMap({ T, onEdit }: { T: Trip; onEdit: () => void }) 
 
   const out = useMemo(() => {
     if (!feats) return null;
-    const lit = new Set(L ? T.provinces : [cc]);
+    const lit = new Set(L ? T.provinces : ccs);
     const hits = feats.filter(f => lit.has(f.id));
     // Frame the pins if there are any, otherwise the provinces or the country.
     const pts: LonLat[] = pins.map(x => x.c);
@@ -80,7 +86,7 @@ export default function TripMap({ T, onEdit }: { T: Trip; onEdit: () => void }) 
       if (l.xy && dots.some(d => Math.abs(d.xy[0] - l.xy![0]) < 50 && Math.abs(d.xy[1] - l.xy![1]) < 20)) l.xy = [l.xy[0], l.xy[1] + 30];
     }
     return { shapes, labels, dots, route };
-  }, [feats, L, T.provinces, cc, pins.map(p => p.p + p.c).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [feats, L, T.provinces, ccs.join(), pins.map(p => p.p + p.c).join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nothing = L ? !T.provinces.length && !T.places.length : !cc;
   return (
@@ -88,7 +94,7 @@ export default function TripMap({ T, onEdit }: { T: Trip; onEdit: () => void }) 
       <div className="between"><h2>Trip map</h2><button type="button" className="btn soft sm" onClick={onEdit}>{T.places.length ? 'Edit places' : 'Add places'}</button></div>
       {nothing ? <p className="hint">Add the {L ? 'provinces and places' : 'cities and places'} you visited to see them on the map.</p> : (
         <>
-          <svg viewBox={`0 0 ${W} ${H}`} className="tm-svg" role="img" aria-label={`Map of ${L ? 'the provinces' : countryName(cc)} with ${pins.length} places`}>
+          <svg viewBox={`0 0 ${W} ${H}`} className="tm-svg" role="img" aria-label={`Map of ${L ? 'the provinces' : ccs.map(countryName).join(' and ')} with ${pins.length} places`}>
             <rect width={W} height={H} className="sea" />
             {out?.shapes.map(s => <path key={s.id} d={s.d} className={s.on ? 'on' : ''} />)}
             {out?.labels.map(l => l.xy && <text key={l.id} x={l.xy[0]} y={l.xy[1]} className="prov">{l.name}</text>)}

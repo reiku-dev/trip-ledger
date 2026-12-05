@@ -4,7 +4,7 @@ import { Suspense, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useApp, useRequireUser } from '../providers';
-import { categoryTotals, grandTotal, isLocal, money, myStats, settle, tripDates, tripDays, type Trip } from '@/lib/ledger';
+import { tripCountries, categoryTotals, grandTotal, isLocal, money, myStats, settle, tripDates, tripDays, type Trip } from '@/lib/ledger';
 import { countryName, flag, provinceName } from '@/lib/countries';
 import { categoryOf } from '@/lib/categories';
 import { airlineBy, flightCode } from '@/lib/flights';
@@ -36,7 +36,7 @@ function Card({ T }: { T: Trip }) {
   const mine = T.me ? myStats(T, T.me) : null;
   const cats = categoryTotals(T);
   const catSum = cats.reduce((s, c) => s + c[1], 0) || 1;
-  const where = L ? T.provinces.map(provinceName).slice(0, 3).join(' · ') || 'Philippines' : [countryName(T.countryCode), ...T.places.slice(0, 3)].join(' · ');
+  const where = L ? T.provinces.map(provinceName).slice(0, 3).join(' · ') || 'Philippines' : [...tripCountries(T).map(countryName), ...T.places.slice(0, 3)].join(' · ');
   const moment = bestMoment(T);
   const flights = sortFlights(T.flights).slice(0, 3);
   const settled = T.expenses.length > 0 && settle(T).length === 0;
@@ -45,7 +45,7 @@ function Card({ T }: { T: Trip }) {
     <>
       <div className="rc-hero" style={cover ? { backgroundImage: `linear-gradient(180deg, rgba(0,0,0,.05) 30%, rgba(8,16,12,.92)), url("${cover}")` } : undefined}>
         <div className="rc-kicker">Trip Ledger · Trip recap</div>
-        <div className="rc-title"><span className="rc-flag">{flag(T.countryCode)}</span>{T.name}</div>
+        <div className="rc-title"><span className="rc-flag">{tripCountries(T).map(flag).join('')}</span>{T.name}</div>
         <div className="rc-sub">{where}</div>
         <div className="rc-sub">{tripDates(T)}{days ? ` · ${days} day${days === 1 ? '' : 's'}` : ''}</div>
       </div>
@@ -58,7 +58,7 @@ function Card({ T }: { T: Trip }) {
         </div>
 
         {(L ? T.provinces.length > 0 : !!T.countryCode) && (
-          L ? <MiniMap kind="ph" visited={T.provinces} /> : <MiniMap kind="world" visited={['PH', T.countryCode]} />
+          L ? <MiniMap kind="ph" visited={T.provinces} /> : <MiniMap kind="world" visited={['PH', ...tripCountries(T)]} />
         )}
 
         {cats.length > 0 && (

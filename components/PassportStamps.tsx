@@ -2,21 +2,21 @@
 
 import Link from 'next/link';
 import { countryName, provinceName } from '@/lib/countries';
-import { tripRange, tripStatus, type Trip } from '@/lib/ledger';
+import { tripRange, tripStatus, type Trip, tripCountries } from '@/lib/ledger';
 
 const INKS = ['#1f3f8f', '#b0283a', '#1d6b4f', '#6a3d9a', '#0f6e7a', '#9a4a12'];
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 /** One rubber-stamp impression for a trip: shape, ink and tilt come from the trip id, so they stay the same. */
-function Stamp({ T }: { T: Trip }) {
-  const h = hash(T.id);
+function Stamp({ T, code }: { T: Trip; code: string }) {
+  const h = hash(T.id + code);
   const ink = INKS[h % INKS.length];
   const shape = h % 4; // 0 circle, 1 rounded rect, 2 octagon, 3 oval
   const tilt = ((h >> 3) % 17) - 8;
   const r = tripRange(T);
   const when = new Date(r ? r[0] : T.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
-  const local = T.countryCode === 'PH';
-  const title = (local ? (T.provinces[0] ? provinceName(T.provinces[0]) : 'Philippines') : countryName(T.countryCode) || T.country || 'Trip').toUpperCase();
+  const local = code === 'PH' && T.countryCode === 'PH';
+  const title = (local ? (T.provinces[0] ? provinceName(T.provinces[0]) : 'Philippines') : countryName(code) || T.country || 'Trip').toUpperCase();
   const sub = local ? (T.provinces.length > 1 ? `+${T.provinces.length - 1} MORE` : 'DOMESTIC') : 'ARRIVAL';
   const fid = `ink${h}`;
   const fs = title.length > 14 ? 9 : title.length > 10 ? 10.5 : 12;
@@ -52,14 +52,15 @@ function Stamp({ T }: { T: Trip }) {
 
 export default function PassportStamps({ trips }: { trips: Trip[] }) {
   const done = trips.filter(t => t.countryCode && tripStatus(t) !== 'upcoming')
-    .sort((a, b) => (tripRange(a)?.[0] ?? a.createdAt) - (tripRange(b)?.[0] ?? b.createdAt));
+    .sort((a, b) => (tripRange(a)?.[0] ?? a.createdAt) - (tripRange(b)?.[0] ?? b.createdAt))
+    .flatMap(T => tripCountries(T).map(code => ({ T, code })));
   return (
     <section className="stack" style={{ gap: 10 }}>
-      <div className="section-h"><h2>Stamps</h2><span className="hint">{done.length} trip{done.length === 1 ? '' : 's'}</span></div>
+      <div className="section-h"><h2>Stamps</h2><span className="hint">{new Set(done.map(d => d.T.id)).size} trip{new Set(done.map(d => d.T.id)).size === 1 ? '' : 's'}</span></div>
       <div className="visa-page">
         <div className="visa-head"><span>Visas · Mga Bisa</span><span className="num">{done.length} stamped</span></div>
         {done.length ? (
-          <div className="stamps">{done.map(T => <Stamp key={T.id} T={T} />)}</div>
+          <div className="stamps">{done.map(({ T, code }) => <Stamp key={T.id + code} T={T} code={code} />)}</div>
         ) : <p className="empty" style={{ textAlign: 'center', padding: '28px 0' }}>Your stamps appear here after each trip.</p>}
       </div>
     </section>

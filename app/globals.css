@@ -963,3 +963,11 @@ span.fbody { cursor: default; }
   .trips { grid-template-columns: repeat(3, 1fr); }
   .days-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* ---------- Countries and rates ---------- */
+.countries { gap: 10px; }
+.rate-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 3%, var(--surface)); border: 1px solid var(--line); }
+.rr-l { font-size: 14.5px; }
+.rr-l .muted { font-family: var(--f-num); font-size: 12.5px; margin-left: 4px; }
+.stop { display: flex; flex-direction: column; gap: 4px; }
+.stop > .link { align-self: flex-end; font-size: 13px; margin-top: -2px; }

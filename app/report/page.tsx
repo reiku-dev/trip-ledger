@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useApp, useRequireUser } from '../providers';
 import {
-  balances, conv, fmtD, fundStats, isLocal, money, settle, symOf, tripDates, tripDayList, ymd, type Trip,
+  balances, conv, fmtD, rateOf, tripCountries, tripCurs, fundStats, isLocal, money, settle, symOf, tripDates, tripDayList, ymd, type Trip,
 } from '@/lib/ledger';
 import { categoryOf } from '@/lib/categories';
 import { countryName, flag, provinceName } from '@/lib/countries';
@@ -50,7 +50,7 @@ function Report() {
   const total = T.expenses.reduce((s, e) => s + conv(T, e.amt, e.cur, V), 0);
   const tr = settle(T);
   const f = fundStats(T);
-  const where = L ? (T.provinces.map(provinceName).join(', ') || 'Philippines') : [countryName(T.countryCode), ...T.places].filter(Boolean).join(', ');
+  const where = L ? (T.provinces.map(provinceName).join(', ') || 'Philippines') : [...tripCountries(T).map(countryName), ...T.places].filter(Boolean).join(', ');
   const days = tripDayList(T).filter(d => T.plan.some(p => p.day === d) || T.journal[d]);
   const exps = [...T.expenses].sort((a, c) => (a.at || 0) - (c.at || 0));
 
@@ -75,9 +75,9 @@ function Report() {
       <article className="report">
         <header className="r-head">
           <div className="r-kicker">Trip Ledger · Trip report</div>
-          <h1>{flag(T.countryCode)} {T.name}</h1>
+          <h1>{tripCountries(T).map(flag).join('')} {T.name}</h1>
           <p>{where}</p>
-          <p>{tripDates(T)} · {T.members.length} people{!L && ` · ${symOf(T, T.cur).trim()}1 = ₱${T.rate}`}</p>
+          <p>{tripDates(T)} · {T.members.length} people{!L && ` · ${tripCurs(T).filter(c => c !== 'PHP').map(c => `${symOf(T, c).trim()}1 = ₱${rateOf(T, c)}`).join(', ')}`}</p>
         </header>
 
         <section className="r-sum">

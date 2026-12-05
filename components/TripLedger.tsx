@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useApp } from '@/app/providers';
 import {
   alt, backupText, conv, balances, categoryTotals, curName, expensesByDay, grandTotal, isLocal, money, myStats, newId, otherCur,
-  settle, needsConfirm, toConfirm, summaryText, symOf, todayYmd, tripDates, tripDayList, tripDays, ymd, ymdToMs, type Expense, type Trip,
+  settle, needsConfirm, toConfirm, summaryText, symOf, todayYmd, tripCountries, tripCurs, rateOf, tripDates, tripDayList, tripDays, ymd, ymdToMs, type Expense, type Trip,
 } from '@/lib/ledger';
 import { CATEGORIES, categoryOf, guessCategory, type CategoryId } from '@/lib/categories';
 import { countryName, flag, provinceName } from '@/lib/countries';
@@ -16,6 +16,7 @@ import { DaysTab } from './TripDays';
 import { FundCard, FundSetupSheet } from './Fund';
 import { BuddyAdd } from './Buddies';
 import { FlightsCard } from './Flights';
+import { CountriesField } from './Rates';
 import { ConfirmCard } from './Confirm';
 import { ping } from '@/lib/push';
 import { mediaPath, uploadImage } from '@/lib/media';
@@ -58,7 +59,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
     if (prevOpen.current > 0 && transfers.length === 0 && T.expenses.length) setFire(Date.now());
     prevOpen.current = transfers.length;
   }, [transfers.length, T.expenses.length]);
-  const place = L ? (T.provinces.length ? T.provinces.map(provinceName).slice(0, 3).join(', ') + (T.provinces.length > 3 ? ` +${T.provinces.length - 3}` : '') : 'Philippines') : [countryName(T.countryCode) || T.country, ...T.places.slice(0, 2)].filter(Boolean).join(', ') + (T.places.length > 2 ? ` +${T.places.length - 2}` : '');
+  const place = L ? (T.provinces.length ? T.provinces.map(provinceName).slice(0, 3).join(', ') + (T.provinces.length > 3 ? ` +${T.provinces.length - 3}` : '') : 'Philippines') : [tripCountries(T).map(countryName).join(' & ') || T.country, ...T.places.slice(0, 2)].filter(Boolean).join(', ') + (T.places.length > 2 ? ` +${T.places.length - 2}` : '');
 
   return (
     <>
@@ -74,12 +75,12 @@ export default function TripLedger({ trip }: { trip: Trip }) {
       <section className={`hero ${coverUrl ? 'has-cover' : ''}`}>
         {coverUrl && <div className="hero-photo"><img src={coverUrl} alt="" /></div>}
         <div>
-          <p className="meta">{flag(T.countryCode)} {place} · {tripDates(T)}{T.accounts.length > 1 ? ` · shared with ${T.accounts.length - 1}` : ''}</p>
+          <p className="meta">{tripCountries(T).map(flag).join(' ')} {place} · {tripDates(T)}{T.accounts.length > 1 ? ` · shared with ${T.accounts.length - 1}` : ''}</p>
           <h1 className="name" style={{ marginTop: 4 }}>{T.name}</h1>
         </div>
         <div>
           <div className="big">{money(T, total, V)}</div>
-          {!L && <div className="sub2">{alt(T, total, V)} · {symOf(T, T.cur).trim()}1 = ₱{T.rate}</div>}
+          {!L && <div className="sub2">{alt(T, total, V)} · {tripCurs(T).filter(c => c !== 'PHP').map(c => `${symOf(T, c).trim()}1 = ₱${rateOf(T, c)}`).join(' · ')}</div>}
         </div>
         <div className="hero-stats">
           <div><div className="k">My share</div><div className="v">{mine ? money(T, (mine.own + mine.grp) / 100, V) : '—'}</div></div>
@@ -191,17 +192,24 @@ function Overview({ T }: { T: Trip }) {
 }
 
 function Converter({ T }: { T: Trip }) {
+  const [cc, setCc] = useState(T.cur === 'PHP' ? tripCurs(T).find(c => c !== 'PHP') ?? 'PHP' : T.cur);
+  const rate = rateOf(T, cc);
   const [f, setF] = useState('100');
-  const [p, setP] = useState(String(Math.round(100 * T.rate * 100) / 100));
+  const [p, setP] = useState(String(Math.round(100 * rate * 100) / 100));
   const r = (n: number) => String(Math.round(n * 100) / 100);
   return (
     <section className="card">
       <h2>Quick converter</h2>
+      {T.more.some(m => m.cur !== T.cur && m.cur !== 'PHP') && (
+        <div className="seg inline" role="radiogroup" aria-label="Currency" style={{ alignSelf: 'flex-start' }}>
+          {tripCurs(T).filter(c => c !== 'PHP').map(c => <label key={c}><input type="radio" name="cvCur" checked={cc === c} onChange={() => { setCc(c); setP(String(Math.round(parseFloat(f || '0') * rateOf(T, c) * 100) / 100)); }} />{symOf(T, c).trim()}</label>)}
+        </div>
+      )}
       <div className="conv">
-        <span className="cur">{symOf(T, T.cur).trim()}</span>
-        <input type="number" inputMode="decimal" aria-label={`Amount in ${T.cur}`} value={f} onChange={e => { setF(e.target.value); const v = parseFloat(e.target.value); setP(v >= 0 ? r(v * T.rate) : ''); }} />
+        <span className="cur">{symOf(T, cc).trim()}</span>
+        <input type="number" inputMode="decimal" aria-label={`Amount in ${cc}`} value={f} onChange={e => { setF(e.target.value); const v = parseFloat(e.target.value); setP(v >= 0 ? r(v * rate) : ''); }} />
         <span className="muted">=</span><span className="cur">₱</span>
-        <input type="number" inputMode="decimal" aria-label="Amount in pesos" value={p} onChange={e => { setP(e.target.value); const v = parseFloat(e.target.value); setF(v >= 0 ? r(v / T.rate) : ''); }} />
+        <input type="number" inputMode="decimal" aria-label="Amount in pesos" value={p} onChange={e => { setP(e.target.value); const v = parseFloat(e.target.value); setF(v >= 0 ? r(v / rate) : ''); }} />
       </div>
     </section>
   );
@@ -473,8 +481,8 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
         <div className="amtrow">
           {!L && (
             <div className="seg inline" role="radiogroup" aria-label="Currency">
-              {[T.cur, 'PHP'].map(c => (
-                <label key={c}><input type="radio" name="eCur" value={c} checked={cur === c} onChange={() => setCur(c)} />{c === 'PHP' ? '₱' : symOf(T, T.cur).trim()}</label>
+              {[...tripCurs(T).filter(c => c !== 'PHP'), 'PHP'].map(c => (
+                <label key={c}><input type="radio" name="eCur" value={c} checked={cur === c} onChange={() => setCur(c)} />{c === 'PHP' ? '₱' : symOf(T, c).trim()}</label>
               ))}
             </div>
           )}
@@ -553,7 +561,7 @@ function PaymentSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip) 
           <div className="field"><label className="label" htmlFor="pTo">To</label><select id="pTo" value={to} onChange={e => setTo(e.target.value)}>{T.members.map(m => <option key={m}>{m}</option>)}</select></div>
         </div>
         <div className="amtrow">
-          {!isLocal(T) && <select aria-label="Currency" value={cur} onChange={e => setCur(e.target.value)}><option value="PHP">₱</option><option value={T.cur}>{symOf(T, T.cur).trim()}</option></select>}
+          {!isLocal(T) && <select aria-label="Currency" value={cur} onChange={e => setCur(e.target.value)}>{tripCurs(T).map(c => <option key={c} value={c}>{c === 'PHP' ? '₱' : symOf(T, c).trim()}</option>)}</select>}
           <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="0" aria-label="Amount" value={amt} onChange={e => setAmt(e.target.value)} />
         </div>
         <p className="err" role="alert">{err}</p>
@@ -569,28 +577,16 @@ function SettingsSheet({ T, update, onClose, onBudget, onFund }: { T: Trip; upda
   const router = useRouter();
   const L = isLocal(T);
   const isOwner = !T.ownerId || T.ownerId === user?.id;
-  const [rateStr, setRateStr] = useState(String(T.rate));
   const [newMember, setNewMember] = useState('');
   const [memErr, setMemErr] = useState('');
   const [provOpen, setProvOpen] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
   const [copyFallback, setCopyFallback] = useState('');
-  const [rateNote, setRateNote] = useState('');
   const [renaming, setRenaming] = useState('');
 
   async function copy(text: string, ok: string) {
     try { await navigator.clipboard.writeText(text); toast(ok); setCopyFallback(''); } catch { setCopyFallback(text); }
   }
-  async function liveRate() {
-    setRateNote('Getting today’s rate…');
-    try {
-      const j = await (await fetch(`/api/rate?cur=${T.cur}`)).json();
-      if (typeof j.rate !== 'number') throw new Error();
-      const v = +j.rate.toFixed(j.rate < 0.1 ? 6 : 4);
-      setRateStr(String(v)); update(t => { t.rate = v; }); setRateNote(`Updated to today's rate (${j.date || 'latest'}).`);
-    } catch { setRateNote('Couldn’t get today’s rate. Check your connection.'); }
-  }
-
   return (
     <Sheet title="Trip settings" onClose={onClose}>
       <div className="field"><label className="label" htmlFor="sName">Trip name</label>
@@ -609,19 +605,9 @@ function SettingsSheet({ T, update, onClose, onBudget, onFund }: { T: Trip; upda
       ) : null}
       {L && <PlacesField code="PH" value={T.places} provinces={T.provinces} label="Places visited (optional)" onChange={v => update(t => { t.places = v; })} />}
       {L ? null : (<>
-        <PlacesField code={T.countryCode} value={T.places} onChange={v => update(t => { t.places = v; })} />
-        <div className="field"><label className="label" htmlFor="sRate">Exchange rate</label>
-          <div className="ratebox"><span>{symOf(T, T.cur).trim()}1 = ₱</span>
-            <input type="number" id="sRate" min="0" step="any" inputMode="decimal" value={rateStr}
-              onChange={e => { setRateStr(e.target.value); const v = parseFloat(e.target.value); if (v > 0) update(t => { t.rate = v; }); }} />
-            <button type="button" className="btn soft sm" onClick={liveRate}>Today&apos;s rate</button></div>
-          <span className="hint">{rateNote || 'All amounts recalculate when you change it. Use your card or money changer rate for exact totals.'}</span>
-          <div className="between" style={{ marginTop: 6 }}><span className="label">Show totals in</span>
-            <div className="seg inline" role="radiogroup" aria-label="Show totals in">
-              {['PHP', T.cur].map(c => <label key={c}><input type="radio" name="sView" checked={T.view === c} onChange={() => update(t => { t.view = c; })} />{c === 'PHP' ? '₱ Peso' : symOf(T, T.cur).trim()}</label>)}
-            </div></div>
-        </div>
+        <PlacesField code={T.countryCode} codes={tripCountries(T)} value={T.places} onChange={v => update(t => { t.places = v; })} />
       </>)}
+      <CountriesField T={T} update={update} />
 
       <div className="field"><span className="label">People</span>
         <div className="chips">

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { conv, needsConfirm, fundStats, isLocal, money, newId, symOf, type Trip } from '@/lib/ledger';
+import { conv, needsConfirm, tripCurs, fundStats, isLocal, money, newId, symOf, type Trip } from '@/lib/ledger';
 import { Sheet } from './ui';
 
 type Update = (fn: (t: Trip) => void) => void;
@@ -71,7 +71,7 @@ function FundAddSheet({ T, who, update, onClose }: { T: Trip; who: string; updat
         <div className="amtrow">
           {!isLocal(T) && (
             <div className="seg inline" role="radiogroup" aria-label="Currency">
-              {[T.cur, 'PHP'].map(c => <label key={c}><input type="radio" name="fCur" checked={cur === c} onChange={() => setCur(c)} />{c === 'PHP' ? '₱' : symOf(T, T.cur).trim()}</label>)}
+              {[...tripCurs(T).filter(c => c !== 'PHP'), 'PHP'].map(c => <label key={c}><input type="radio" name="fCur" checked={cur === c} onChange={() => setCur(c)} />{c === 'PHP' ? '₱' : symOf(T, c).trim()}</label>)}
             </div>
           )}
           <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="0" aria-label="Amount" value={amt} onChange={e => { setAmt(e.target.value); setErr(''); }} autoFocus />
@@ -115,7 +115,7 @@ export function FundSetupSheet({ T, update, onClose }: { T: Trip; update: Update
           <div className="amtrow">
             {!isLocal(T) && (
               <div className="seg inline" role="radiogroup" aria-label="Currency">
-                {[T.cur, 'PHP'].map(c => <label key={c}><input type="radio" name="fsCur" checked={cur === c} onChange={() => setCur(c)} />{c === 'PHP' ? '₱' : symOf(T, T.cur).trim()}</label>)}
+                {[...tripCurs(T).filter(c => c !== 'PHP'), 'PHP'].map(c => <label key={c}><input type="radio" name="fsCur" checked={cur === c} onChange={() => setCur(c)} />{c === 'PHP' ? '₱' : symOf(T, c).trim()}</label>)}
               </div>
             )}
             <input id="fTarget" type="number" min="0" step="0.01" inputMode="decimal" placeholder="e.g. 2000" value={target} onChange={e => setTarget(e.target.value)} />

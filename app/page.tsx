@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useApp, useFirstName, useRequireUser } from './providers';
-import { peso, toConfirm, todayYmd, tripDates, tripStatus, tripTotalPHP, tripYear, ymdToMs, type Trip } from '@/lib/ledger';
+import { peso, toConfirm, todayYmd, tripCountries, tripDates, tripStatus, tripTotalPHP, tripYear, ymdToMs, type Trip } from '@/lib/ledger';
 import { countryName, flag } from '@/lib/countries';
 import { abroadCount, countryVisits } from '@/lib/travel';
 import { passportState } from '@/lib/profile';
@@ -17,9 +17,9 @@ function TripCard({ T }: { T: Trip }) {
   const { sb } = useApp();
   const cover = useSignedUrl(sb, T.cover);
   const local = T.countryCode === 'PH';
-  const f = flag(T.countryCode);
+  const f = tripCountries(T).map(flag).join('');
   const st = tripStatus(T);
-  const where = local ? (T.provinces.length ? `${T.provinces.length} province${T.provinces.length === 1 ? '' : 's'}` : 'Philippines') : countryName(T.countryCode) || T.country;
+  const where = local ? (T.provinces.length ? `${T.provinces.length} province${T.provinces.length === 1 ? '' : 's'}` : 'Philippines') : tripCountries(T).map(countryName).join(' & ') || T.country;
   return (
     <Link className="tripcard" href={`/trip?id=${encodeURIComponent(T.id)}`}>
       <span className={`flagbox ${local ? 'local' : ''} ${f ? '' : 'txt'} ${cover ? 'photo' : ''}`} aria-hidden="true" style={cover ? { backgroundImage: `url("${cover}")` } : undefined}>

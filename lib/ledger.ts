@@ -49,6 +49,7 @@ export interface Account {
 }
 
 export interface PayInfo { name: string; number: string; qr: string }
+export interface Stop { code: string; cur: string; rate: number; sym: string }
 export interface CheckItem { id: string; text: string; done: boolean }
 /** A pooled fund: everyone chips in and shared costs are paid from it. */
 export interface Fund { holder: string; target: number; cur: string }
@@ -79,6 +80,8 @@ export interface Trip {
   cur: string; // trip currency code; 'PHP' = local trip
   sym: string;
   rate: number; // pesos per 1 unit of `cur`
+  /** Other countries on the same trip (e.g. Japan then Korea), each with its own currency and rate. */
+  more: Stop[];
   members: string[];
   me: string;
   expenses: Expense[];
@@ -112,7 +115,13 @@ export function normalize(raw: any): Trip {
   const t = raw && typeof raw === 'object' ? raw : {};
   const cur = /^[A-Z]{3}$/.test(t.cur) ? t.cur : 'PHP';
   const members: string[] = Array.isArray(t.members) ? [...new Set<string>(t.members.map(String).filter(Boolean))] : [];
-  const pickCur = (c: unknown) => (c === cur ? cur : 'PHP');
+  const more: Stop[] = (Array.isArray(t.more) ? t.more : [])
+    .filter((m: any) => m && /^[A-Z]{2}$/.test(m.code) && /^[A-Z]{3}$/.test(m.cur)) // eslint-disable-line @typescript-eslint/no-explicit-any
+    .map((m: any) => ({ code: m.code, cur: m.cur, rate: m.cur === 'PHP' ? 1 : pos(m.rate) ?? 1, sym: String(m.sym || (m.cur === 'PHP' ? '₱' : m.cur + ' ')) })) // eslint-disable-line @typescript-eslint/no-explicit-any
+    .filter((m: Stop, i: number, a: Stop[]) => a.findIndex(x => x.code === m.code) === i && m.code !== t.countryCode)
+    .slice(0, 8);
+  const curs = new Set(['PHP', cur, ...more.map(m => m.cur)]);
+  const pickCur = (c: unknown) => (typeof c === 'string' && curs.has(c) ? c : 'PHP');
   const date = (d: unknown) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '');
   const country = String(t.country || '');
   const countryCode = /^[A-Z]{2}$/.test(t.countryCode) ? t.countryCode : cur === 'PHP' ? 'PH' : countryCodeFromName(country);
@@ -134,6 +143,7 @@ export function normalize(raw: any): Trip {
     cur,
     sym: String(t.sym || (cur === 'PHP' ? '₱' : cur + ' ')),
     rate: cur === 'PHP' ? 1 : pos(t.rate) ?? 1,
+    more,
     members,
     me: members.includes(t.me) ? t.me : members[0] || '',
     expenses: (Array.isArray(t.expenses) ? t.expenses : [])
@@ -166,13 +176,13 @@ export function normalize(raw: any): Trip {
         proof: typeof p.proof === 'string' ? p.proof : '',
       })),
     budget: pos(t.budget) ?? 0,
-    budgetCur: t.budgetCur === cur ? cur : 'PHP',
+    budgetCur: pickCur(t.budgetCur),
     cover: typeof t.cover === 'string' ? t.cover : '',
     checklist: (Array.isArray(t.checklist) ? t.checklist : [])
       .filter((c: any) => c && String(c.text || '').trim()) // eslint-disable-line @typescript-eslint/no-explicit-any
       .map((c: any) => ({ id: String(c.id || newId()), text: String(c.text), done: !!c.done })), // eslint-disable-line @typescript-eslint/no-explicit-any
     fund: t.fund && typeof t.fund === 'object' && members.includes(t.fund.holder)
-      ? { holder: String(t.fund.holder), target: pos(t.fund.target) ?? 0, cur: t.fund.cur === cur ? cur : 'PHP' } : null,
+      ? { holder: String(t.fund.holder), target: pos(t.fund.target) ?? 0, cur: pickCur(t.fund.cur) } : null,
     plan: (Array.isArray(t.plan) ? t.plan : [])
       .filter((x: any) => x && date(x.day) && String(x.title || '').trim()) // eslint-disable-line @typescript-eslint/no-explicit-any
       .map((x: any) => ({ id: String(x.id || newId()), day: date(x.day), time: /^\d{2}:\d{2}$/.test(x.time) ? x.time : '', // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -196,19 +206,26 @@ export function normalize(raw: any): Trip {
         ref: s(f.ref, 20).toUpperCase(), who: Array.isArray(f.who) ? f.who.map(String).filter((m: string) => members.includes(m)) : [], note: s(f.note, 200),
         status: ['ontime', 'delayed', 'diverted', 'cancelled'].includes(f.status) ? f.status : '', actDep: tm(f.actDep), actArr: tm(f.actArr), landedAt: s(f.landedAt, 40) }; })
       .slice(0, 30),
-    view: t.view === cur ? cur : 'PHP',
-    lastCur: t.lastCur === 'PHP' ? 'PHP' : cur,
+    view: pickCur(t.view),
+    lastCur: t.lastCur ? pickCur(t.lastCur) : cur,
     createdAt: pos(t.createdAt) ?? Date.now(),
     updatedAt: pos(t.updatedAt) ?? Date.now(),
   };
 }
 
 /* ---------- currency ---------- */
-export const isLocal = (T: Trip) => T.cur === 'PHP';
-export const symOf = (T: Trip, c: string) => (c === 'PHP' ? '₱' : T.sym || T.cur + ' ');
-export const otherCur = (T: Trip, c: string) => (c === 'PHP' ? T.cur : 'PHP');
+/** Every currency used on the trip, pesos first. */
+export const tripCurs = (T: Trip) => [...new Set(['PHP', T.cur, ...(T.more ?? []).map(m => m.cur)])];
+/** Every country on the trip, the main one first. */
+export const tripCountries = (T: Trip) => [...new Set([T.countryCode, ...(T.more ?? []).map(m => m.code)].filter(Boolean))];
+export const isLocal = (T: Trip) => tripCurs(T).length === 1;
+/** Pesos per 1 unit of currency `c` on this trip. */
+export const rateOf = (T: Trip, c: string) => (c === 'PHP' ? 1 : c === T.cur ? T.rate : (T.more ?? []).find(m => m.cur === c)?.rate ?? 1);
+export const symOf = (T: Trip, c: string) => (c === 'PHP' ? '₱' : c === T.cur ? T.sym || c + ' ' : (T.more ?? []).find(m => m.cur === c)?.sym || c + ' ');
+/** The currency to show next to an amount: pesos for foreign amounts, the trip's foreign currency for peso amounts. */
+export const otherCur = (T: Trip, c: string) => (c !== 'PHP' ? 'PHP' : T.view !== 'PHP' ? T.view : tripCurs(T).find(x => x !== 'PHP') ?? 'PHP');
 export const conv = (T: Trip, a: number, from: string, to: string) =>
-  from === to ? a : to === 'PHP' ? a * T.rate : a / T.rate;
+  from === to ? a : (a * rateOf(T, from)) / rateOf(T, to);
 
 export function money(T: Trip, n: number, c: string) {
   const r = Math.round(Math.abs(n) * 100) / 100;
@@ -222,7 +239,7 @@ export const peso = (n: number) =>
 export const alt = (T: Trip, a: number, c: string) =>
   isLocal(T) ? '' : '≈ ' + money(T, conv(T, a, c, otherCur(T, c)), otherCur(T, c));
 export const altP = (T: Trip, a: number, c: string) => (isLocal(T) ? '' : ` (${alt(T, a, c)})`);
-export const curName = (T: Trip, c: string) => (c === 'PHP' ? 'pesos' : T.cur);
+export const curName = (_T: Trip, c: string) => (c === 'PHP' ? 'pesos' : c);
 
 export const fmtD = (ms: number, withYear = false) =>
   new Date(ms).toLocaleDateString('en-PH', withYear ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' });

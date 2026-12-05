@@ -3,7 +3,7 @@
 // Trip screen extras: budget, before-you-go checklist, receipts, GCash pay sheet, cover photo, confetti.
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/app/providers';
-import { alt, conv, daysLeft, defaultChecklist, grandTotal, isLocal, money, needsConfirm, newId, symOf, type PayInfo, type Trip } from '@/lib/ledger';
+import { alt, conv, daysLeft, defaultChecklist, grandTotal, isLocal, money, needsConfirm, newId, symOf, tripCurs, type PayInfo, type Trip } from '@/lib/ledger';
 import { compressImage, mediaPath, removeImage, uploadImage, useSignedUrl } from '@/lib/media';
 import { Sheet } from './ui';
 import { CITY_SUGGESTIONS, PH_SPOTS } from '@/lib/cities';
@@ -50,7 +50,7 @@ export function BudgetSheet({ T, update, onClose }: { T: Trip; update: Update; o
       <div className="amtrow">
         {!isLocal(T) && (
           <div className="seg inline" role="radiogroup" aria-label="Budget currency">
-            {['PHP', T.cur].map(c => <label key={c}><input type="radio" name="bCur" checked={cur === c} onChange={() => setCur(c)} />{c === 'PHP' ? '₱' : symOf(T, T.cur).trim()}</label>)}
+            {tripCurs(T).map(c => <label key={c}><input type="radio" name="bCur" checked={cur === c} onChange={() => setCur(c)} />{c === 'PHP' ? '₱' : symOf(T, c).trim()}</label>)}
           </div>
         )}
         <input type="number" min="0" inputMode="decimal" placeholder="0" aria-label="Budget amount" value={amt} onChange={e => setAmt(e.target.value)} autoFocus />
@@ -284,7 +284,7 @@ export function Confetti({ fire }: { fire: number }) {
 }
 
 /* ---------- Places visited (international trips) ---------- */
-export function PlacesField({ code, value, onChange, label = 'Places visited', provinces }: { code: string; value: string[]; onChange: (v: string[]) => void; label?: string; provinces?: string[] }) {
+export function PlacesField({ code, codes, value, onChange, label = 'Places visited', provinces }: { code: string; codes?: string[]; value: string[]; onChange: (v: string[]) => void; label?: string; provinces?: string[] }) {
   const [txt, setTxt] = useState('');
   const has = (p: string) => value.some(v => v.toLowerCase() === p.toLowerCase());
   const add = (raw: string) => {
@@ -292,7 +292,7 @@ export function PlacesField({ code, value, onChange, label = 'Places visited', p
     if (parts.length) onChange([...value, ...parts].slice(0, 40));
     setTxt('');
   };
-  const pool = provinces ? provinces.flatMap(p => PH_SPOTS[p] || []) : CITY_SUGGESTIONS[code] || [];
+  const pool = provinces ? provinces.flatMap(p => PH_SPOTS[p] || []) : (codes ?? [code]).flatMap(c => (CITY_SUGGESTIONS[c] || []).slice(0, codes && codes.length > 1 ? 6 : 10));
   const ideas = [...new Set(pool)].filter(p => !has(p)).slice(0, 10);
   return (
     <div className="field"><span className="label">{label}</span>

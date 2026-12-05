@@ -169,6 +169,7 @@ export default function NewTripPage() {
             </div>
           ) : null}
 
+          {code && !local && <span className="hint" style={{ marginTop: -8 }}>Going to more than one country? Add the others later in Trip settings, each with its own currency.</span>}
           {code && <PlacesField code={local ? 'PH' : code} value={places} onChange={setPlaces} provinces={local ? provinces : undefined} label={local ? 'Places you’ll visit (optional)' : 'Cities or places you’ll visit'} />}
 
           {local || sameCur ? null : (

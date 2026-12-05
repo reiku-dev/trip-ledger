@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useApp, useFirstName, useRequireUser } from '../providers';
-import { conv, myStats, peso, tripDates, tripDays, tripRange, tripTotalPHP, tripYear, type Trip } from '@/lib/ledger';
+import { conv, myStats, peso, tripDates, tripDays, tripRange, tripTotalPHP, tripYear, type Trip, tripCountries } from '@/lib/ledger';
 import { countryName, flag, provinceName } from '@/lib/countries';
 import { categoryOf } from '@/lib/categories';
 import Avatar from '@/components/Avatar';
@@ -15,8 +15,8 @@ const short = (n: number) => peso(n).replace(/\.\d\d$/, '');
 
 function wrap(trips: Trip[], home: string, year: number) {
   const sorted = [...trips].sort((a, b) => (tripRange(a)?.[0] ?? 0) - (tripRange(b)?.[0] ?? 0));
-  const abroad = sorted.filter(t => t.countryCode && t.countryCode !== home);
-  const countries = [...new Set(abroad.map(t => t.countryCode))];
+  const abroad = sorted.filter(t => tripCountries(t).some(c => c !== home));
+  const countries = [...new Set(abroad.flatMap(t => tripCountries(t)).filter(c => c !== home))];
   const provinces = [...new Set(sorted.filter(t => t.countryCode === 'PH').flatMap(t => t.provinces))];
   const cities = sorted.flatMap(t => t.places.map(p => ({ p, c: t.countryCode })));
   const days = sorted.reduce((s, t) => s + tripDays(t), 0);
@@ -57,7 +57,7 @@ function wrap(trips: Trip[], home: string, year: number) {
   }
   const crew = [...buddies.entries()].sort((a, b) => b[1] - a[1] || (sharedX.get(b[0]) || 0) - (sharedX.get(a[0]) || 0) || a[0].localeCompare(b[0]));
   const biggest = [...sorted].sort((a, b) => tripTotalPHP(b) - tripTotalPHP(a))[0];
-  const allCountries = new Set(sorted.map(t => t.countryCode || home)).size;
+  const allCountries = new Set(sorted.flatMap(t => (tripCountries(t).length ? tripCountries(t) : [home]))).size;
   return { allCountries, sorted, countries, provinces, cities, days, longest, months, mine, catList, priciest, crew, biggest };
 }
 
@@ -140,7 +140,7 @@ export default function WrappedPage() {
         {w.months.map((d, m) => <div key={m} className={d ? 'on' : ''}><i style={{ height: `${Math.max(d ? 14 : 4, (d / maxMonth) * 100)}%` }} /><span>{MONTHS[m]}</span></div>)}
       </div>
       <ul className="w-list">
-        {w.sorted.slice(0, 5).map(t => <li key={t.id}><span className="f">{flag(t.countryCode)}</span><b>{t.name}</b><span>{tripDates(t)}</span></li>)}
+        {w.sorted.slice(0, 5).map(t => <li key={t.id}><span className="f">{tripCountries(t).map(flag).join('')}</span><b>{t.name}</b><span>{tripDates(t)}</span></li>)}
         {w.sorted.length > 5 && <li className="more">+{w.sorted.length - 5} more</li>}
       </ul>
       {w.longest && tripDays(w.longest) > 1 && <div className="w-note">Longest: <b>{w.longest.name}</b>, {tripDays(w.longest)} days</div>}

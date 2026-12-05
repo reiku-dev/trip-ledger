@@ -1,5 +1,5 @@
 // Places visited, combining trips in the app with places marked in the profile.
-import { tripStatus, type Trip } from './ledger';
+import { tripCountries, tripStatus, type Trip } from './ledger';
 import type { Profile } from './profile';
 
 /** Upcoming trips don't count until they start.
@@ -7,7 +7,7 @@ import type { Profile } from './profile';
 export function countryVisits(trips: Trip[], profile: Profile) {
   const m = new Map<string, number>();
   for (const c of profile.visitedCountries) m.set(c, 0);
-  for (const t of trips) if (t.countryCode && tripStatus(t) !== 'upcoming') m.set(t.countryCode, (m.get(t.countryCode) || 0) + 1);
+  for (const t of trips) if (tripStatus(t) !== 'upcoming') for (const c of tripCountries(t)) m.set(c, (m.get(c) || 0) + 1);
   return m;
 }
 

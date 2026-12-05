@@ -7,7 +7,7 @@ import MapView from '@/components/MapView';
 import { CountryPicker, ProvincePicker, Sheet } from '@/components/ui';
 import { COUNTRIES, PH_PROVINCES, countryName, flag, provinceName } from '@/lib/countries';
 import { LEVEL_FILL, abroadCount, countryVisits, level, provinceVisits } from '@/lib/travel';
-import { tripDates } from '@/lib/ledger';
+import { tripDates, tripCountries } from '@/lib/ledger';
 
 export default function MapPage() {
   const user = useRequireUser();
@@ -45,7 +45,7 @@ export default function MapPage() {
     saveProfile(p);
   };
 
-  const selTrips = sel ? trips.filter(t => (kind === 'world' ? t.countryCode === sel.id : t.countryCode === 'PH' && t.provinces.includes(sel.id))) : [];
+  const selTrips = sel ? trips.filter(t => (kind === 'world' ? tripCountries(t).includes(sel.id) : t.countryCode === 'PH' && t.provinces.includes(sel.id))) : [];
   const selManual = sel ? (kind === 'world' ? profile.visitedCountries : profile.visitedProvinces).includes(sel.id) : false;
   const visitedList = kind === 'world'
     ? [...cv.entries()].filter(([c]) => c !== home).sort((a, b) => b[1] - a[1] || countryName(a[0]).localeCompare(countryName(b[0])))

@@ -101,3 +101,26 @@ describe('receipts', () => {
     expect(parseReceipt('Shop\nItem A 50.00\nItem B 1,250.00').total).toBe(1250);
   });
 });
+
+describe('trips with more than one country', () => {
+  const T = trip({ countryCode: 'JP', cur: 'JPY', rate: 0.38, more: [{ code: 'KR', cur: 'KRW', rate: 0.042 }], members: ['A', 'B'], expenses: [
+    { id: 'a', desc: 'Ramen', amt: 2000, cur: 'JPY', paid: 'A', split: ['A', 'B'] },
+    { id: 'b', desc: 'BBQ', amt: 60000, cur: 'KRW', paid: 'B', split: ['A', 'B'] },
+    { id: 'c', desc: 'Pasalubong', amt: 500, cur: 'PHP', paid: 'A', split: ['A', 'B'] }] });
+  it('keeps each expense in its own currency', () => {
+    expect(T.expenses.map(e => e.cur)).toEqual(['JPY', 'KRW', 'PHP']);
+  });
+  it('converts between the two foreign currencies through pesos', () => {
+    expect(conv(T, 60000, 'KRW', 'PHP')).toBeCloseTo(2520);
+    expect(conv(T, 1000, 'JPY', 'KRW')).toBeCloseTo((1000 * 0.38) / 0.042);
+  });
+  it('balances to zero and settles up in pesos', () => {
+    expect(sum(balances(T).b)).toBe(0);
+    // A paid 760 + 500, B paid 2520; each owes half of 3780 = 1890. A owes B 630.
+    expect(settle(T)).toEqual([['A', 'B', 63000]]);
+  });
+  it('an unknown currency falls back to pesos instead of breaking', () => {
+    const X = trip({ countryCode: 'JP', cur: 'JPY', rate: 0.38, members: ['A'], expenses: [{ id: 'z', desc: 'x', amt: 10, cur: 'EUR', paid: 'A', split: ['A'] }] });
+    expect(X.expenses[0].cur).toBe('PHP');
+  });
+});
