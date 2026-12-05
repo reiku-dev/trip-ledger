@@ -1067,3 +1067,17 @@ body { font-feature-settings: "tnum" 1, "cv11" 1; }
 .t-night .tc-preview i:nth-child(2) { background: #181c1a; height: 14px; }
 .t-night .tc-preview i:nth-child(3) { background: #222826; height: 14px; border-radius: 999px; }
 .theme-dot { display: block; width: 28px; height: 28px; border-radius: 50%; background: var(--b); box-shadow: inset 0 0 0 6px var(--a); border: 1px solid var(--line); }
+
+/* Several payers and who's there which days */
+.manypay { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
+.manypay-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.manypay-row > span:first-child { font-weight: 600; }
+.manypay-in { display: flex; align-items: center; gap: 6px; flex: 0 0 150px; }
+.manypay-in input { text-align: right; }
+.manypay .hint { margin: 0; }
+.away-note { margin-top: -6px; }
+.presence { display: grid; gap: 8px; }
+.presence-row { display: grid; grid-template-columns: minmax(60px, 1fr) minmax(0, 1.3fr) auto minmax(0, 1.3fr); align-items: center; gap: 8px; }
+.presence-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.presence-row select { min-width: 0; width: 100%; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

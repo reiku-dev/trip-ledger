@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useApp } from '@/app/providers';
 import {
   alt, backupText, conv, balances, categoryTotals, curName, expensesByDay, grandTotal, isLocal, money, myStats, newId, otherCur,
-  settle, needsConfirm, toConfirm, canEditExpense, canEditPayment, isOwnerOf, summaryText, symOf, todayYmd, tripCountries, tripCurs, rateOf, tripDates, tripDayList, tripDays, ymd, ymdToMs, type Expense, type Installments, type Trip,
+  settle, needsConfirm, toConfirm, canEditExpense, canEditPayment, isOwnerOf, summaryText, symOf, todayYmd, tripCountries, tripCurs, rateOf, tripDates, tripDayList, tripDays, ymd, ymdToMs, type Expense, type Installments, type Trip, paidByText, presentOn,
 } from '@/lib/ledger';
 import { CATEGORIES, categoryOf, guessCategory, type CategoryId } from '@/lib/categories';
 import { countryName, flag, provinceName } from '@/lib/countries';
@@ -24,6 +24,7 @@ import { ActivityButton, ActivitySheet, Comments } from './Activity';
 import { SplitEditor, itemsTotal, splitProblem, type SplitState } from './Split';
 import { BudgetCard, BudgetSheet, ChecklistCard, Confetti, CoverField, PaySheet, PlacesField, ReceiptField, useCoverUrl } from './TripExtras';
 import { ADD_EVENT } from './BottomNav';
+import { AwayNote, ManyPayers, PresenceField } from './Presence';
 import { InstallmentFields, InstallmentsCard, InstNote, type PayReq } from './Installments';
 
 const SYNC_TEXT: Record<string, string> = { idle: '', saving: 'Saving…', saved: 'Saved', offline: 'Offline · will sync', error: 'Not saved' };
@@ -231,7 +232,7 @@ function Expenses({ T, onOpen }: { T: Trip; onOpen: (id: string) => void }) {
   const words = plain(q).split(/\s+/).filter(Boolean);
   const hit = (e: Expense) => {
     if (!words.length) return true;
-    const hay = plain([e.desc, e.paid, e.split.join(' '), categoryOf(e.category).label, e.items.map(i => i.name).join(' '), e.amt.toFixed(2), String(e.amt),
+    const hay = plain([e.desc, paidByText(e), e.split.join(' '), categoryOf(e.category).label, e.items.map(i => i.name).join(' '), e.amt.toFixed(2), String(e.amt),
       T.comments.filter(c => c.exp === e.id).map(c => c.text).join(' ')].join(' '));
     return words.every(w => hay.includes(w));
   };
@@ -274,7 +275,7 @@ function ExpenseRow({ T, e, onOpen }: { T: Trip; e: Expense; onOpen: (id: string
     <button type="button" className="item btnlike" onClick={() => onOpen(e.id)}>
       <span className="lead"><CatIcon id={c.id} color={c.color} /></span>
       <span className="t">{e.desc}{personal ? <span className="tag self">personal</span> : !all ? <span className="tag">{e.split.length} only</span> : null}{e.mode && e.mode !== 'equal' && !personal && <span className="tag soft">{e.mode === 'items' ? 'by item' : e.mode === 'percent' ? '% split' : e.mode === 'shares' ? 'by shares' : 'uneven'}</span>}{e.receipt && <span className="tag soft">receipt</span>}{T.comments.some(c => c.exp === e.id) && <span className="tag soft">💬 {T.comments.filter(c => c.exp === e.id).length}</span>}</span>
-      <span className="s">{e.fromFund ? 'Common fund' : e.paid} paid · {personal ? 'just them' : all ? 'everyone' : e.split.join(', ')}</span>
+      <span className="s">{paidByText(e)} paid · {personal ? 'just them' : all ? 'everyone' : e.split.join(', ')}</span>
       <span className="v">{money(T, e.amt, e.cur)}<small>{alt(T, e.amt, e.cur)}</small></span>
     </button>
   );
@@ -407,7 +408,12 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
   const [amt, setAmt] = useState(x ? String(x.amt) : '');
   const [cur, setCur] = useState(x?.cur ?? (L ? 'PHP' : T.lastCur));
   const [paid, setPaid] = useState(x?.paid ?? (T.members.includes(T.me) ? T.me : T.members[0] || ''));
-  const [sp, setSp] = useState<SplitState>(() => ({ mode: x?.mode ?? 'equal', split: x?.split ?? T.members, vals: x?.vals ?? {}, items: x?.items ?? [], extra: x?.extra ?? 0 }));
+  const dayList = tripDayList(T);
+  const [day, setDay] = useState(() => (x?.at ? ymd(x.at) : dayList.includes(todayYmd()) || !dayList.length ? todayYmd() : dayList[0]));
+  // New expenses are split with whoever is on the trip that day (Trip settings → Who's there which days).
+  const [sp, setSp] = useState<SplitState>(() => ({ mode: x?.mode ?? 'equal', split: x?.split ?? presentOn(T, day), vals: x?.vals ?? {}, items: x?.items ?? [], extra: x?.extra ?? 0 }));
+  const [splitTouched, setSplitTouched] = useState(!!x);
+  const [many, setMany] = useState<Record<string, string> | null>(() => (x && Object.keys(x.payers).length > 1 ? Object.fromEntries(Object.entries(x.payers).map(([m, v]) => [m, String(v)])) : null));
   const split = sp.split;
   const [cat, setCat] = useState<CategoryId>(x?.category ?? 'food');
   const [catTouched, setCatTouched] = useState(!!x);
@@ -415,8 +421,6 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
   const [confirmDel, setConfirmDel] = useState(false);
   const [expId] = useState(() => x?.id ?? newId());
   const [receipt, setReceipt] = useState(x?.receipt ?? '');
-  const dayList = tripDayList(T);
-  const [day, setDay] = useState(() => (x?.at ? ymd(x.at) : dayList.includes(todayYmd()) || !dayList.length ? todayYmd() : dayList[0]));
   const [fromFund, setFromFund] = useState(!!(x?.fromFund && T.fund));
   const [inst, setInst] = useState<Installments | null>(x?.inst ?? null);
   const amtRef = useRef<HTMLInputElement>(null);
@@ -459,13 +463,24 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
       items: sp.mode === 'items' ? sp.items.filter(i => i.amt > 0).map(i => ({ ...i, who: i.who.filter(m => ordered.includes(m)) })) : [],
       extra: sp.mode === 'items' ? sp.extra : 0,
     };
-    const plan = fromFund || !ordered.some(m => m !== paid) ? null : inst;
+    // Several payers: their amounts must add up to the bill.
+    let payers: Record<string, number> = {};
+    let main = paid;
+    if (many && !fromFund) {
+      const got = Object.entries(many).map(([m, v]) => [m, Math.round((parseFloat(v) || 0) * 100) / 100] as const).filter(([m, v]) => v > 0 && T.members.includes(m));
+      const sum = Math.round(got.reduce((t, [, v]) => t + v, 0) * 100) / 100;
+      if (!got.length) return setErr('Enter how much each person paid.');
+      if (Math.abs(sum - amount) > 0.01) return setErr(`What people paid adds up to ${money(T, sum, c)}, but the bill is ${money(T, amount, c)}.`);
+      main = [...got].sort((p, q) => q[1] - p[1])[0][0];
+      if (got.length > 1) payers = Object.fromEntries(got);
+    }
+    const plan = fromFund || Object.keys(payers).length > 1 || !ordered.some(m => m !== main) ? null : inst;
     update(t => {
       const ff = fromFund && !!t.fund;
-      const payer = ff ? t.fund!.holder : paid;
+      const payer = ff ? t.fund!.holder : main;
       const at = day ? (x?.at && ymd(x.at) === day ? x.at : (day === todayYmd() && !x ? Date.now() : ymdToMs(day))) : x?.at ?? Date.now();
-      if (x) { const y = t.expenses.find(v => v.id === x.id); if (y) Object.assign(y, { desc: d, amt: amount, cur: c, paid: payer, split: ordered, category: cat, receipt, at, fromFund: ff, inst: plan, ...how }); }
-      else t.expenses.push({ id: expId, desc: d, amt: amount, cur: c, paid: payer, split: ordered, at, category: cat, receipt, fromFund: ff, by: T.me, inst: plan, ...how });
+      if (x) { const y = t.expenses.find(v => v.id === x.id); if (y) Object.assign(y, { desc: d, amt: amount, cur: c, paid: payer, split: ordered, category: cat, receipt, at, fromFund: ff, inst: plan, payers: ff ? {} : payers, ...how }); }
+      else t.expenses.push({ id: expId, desc: d, amt: amount, cur: c, paid: payer, split: ordered, at, category: cat, receipt, fromFund: ff, by: T.me, inst: plan, payers: ff ? {} : payers, ...how });
       t.lastCur = c;
     });
     if (!x && T.accounts.length > 1) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'expense', tripId: T.id, itemId: expId });
@@ -523,20 +538,28 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <div className="field" style={{ flex: '1 1 55%' }}>
             <label className="label" htmlFor="ePaid">Paid by</label>
-            <select id="ePaid" value={fromFund ? '__fund__' : paid} onChange={e => { if (e.target.value === '__fund__') setFromFund(true); else { setFromFund(false); setPaid(e.target.value); } }}>
+            <select id="ePaid" value={fromFund ? '__fund__' : many ? '__many__' : paid} onChange={e => {
+              const v = e.target.value;
+              if (v === '__fund__') { setFromFund(true); setMany(null); }
+              else if (v === '__many__') { setFromFund(false); setMany(m => m ?? { [paid]: a > 0 ? String(a) : '' }); }
+              else { setFromFund(false); setMany(null); setPaid(v); }
+            }}>
               {T.fund && <option value="__fund__">Common fund</option>}
               {T.members.map(m => <option key={m}>{m}</option>)}
+              {T.members.length > 1 && <option value="__many__">Several people…</option>}
             </select>
           </div>
           <div className="field" style={{ flex: '1 1 45%' }}>
             <label className="label" htmlFor="eDay">Date</label>
-            <input id="eDay" type="date" value={day} onChange={e => setDay(e.target.value)} />
+            <input id="eDay" type="date" value={day} onChange={e => { const d = e.target.value; setDay(d); if (!splitTouched && d) setSp(v => ({ ...v, split: presentOn(T, d) })); }} />
           </div>
         </div>
         {fromFund && T.fund && <p className="hint" style={{ marginTop: -6 }}>Paid from the common fund that {T.fund.holder} holds.</p>}
-        <SplitEditor T={T} s={sp} set={v => { setSp(v); setErr(''); }} amt={a > 0 ? a : 0} cur={L ? 'PHP' : cur} payer={fromFund && T.fund ? T.fund.holder : paid} />
-        {!fromFund && <InstallmentFields T={T} value={inst} onChange={setInst} amt={a > 0 ? a : 0} cur={L ? 'PHP' : cur} payer={paid}
-          draft={{ id: expId, desc, amt: a > 0 ? a : 0, cur: L ? 'PHP' : cur, paid, split: T.members.filter(m => split.includes(m)), at: null, category: cat, receipt: '', fromFund: false, by: '', inst, mode: sp.mode, vals: sp.vals, items: sp.items, extra: sp.extra }} />}
+        {many && !fromFund && <ManyPayers T={T} value={many} onChange={setMany} amt={a > 0 ? a : 0} cur={L ? 'PHP' : cur} />}
+        <AwayNote T={T} day={day} split={split} />
+        <SplitEditor T={T} s={sp} set={v => { setSp(v); setErr(''); if (v.split !== sp.split) setSplitTouched(true); }} amt={a > 0 ? a : 0} cur={L ? 'PHP' : cur} payer={fromFund && T.fund ? T.fund.holder : paid} />
+        {!fromFund && !many && <InstallmentFields T={T} value={inst} onChange={setInst} amt={a > 0 ? a : 0} cur={L ? 'PHP' : cur} payer={paid}
+          draft={{ id: expId, desc, amt: a > 0 ? a : 0, cur: L ? 'PHP' : cur, paid, split: T.members.filter(m => split.includes(m)), at: null, category: cat, receipt: '', fromFund: false, by: '', inst, payers: {}, mode: sp.mode, vals: sp.vals, items: sp.items, extra: sp.extra }} />}
         <ReceiptField T={T} expenseId={expId} value={receipt} onChange={setReceipt} />
         <p className="err" role="alert">{err}</p>
         {!ro && <button className="btn mango block" type="submit">{x ? 'Save changes' : 'Add expense'}</button>}
@@ -634,8 +657,8 @@ function SettingsSheet({ T, update, onClose, onBudget, onFund }: { T: Trip; upda
               {isOwner && <button type="button" aria-label={`Remove ${m}`} onClick={() => {
                 if (T.fund?.holder === m) { setMemErr(`${m} holds the common fund. Pick someone else to hold it first.`); return; }
                 if (T.accounts.some(a => a.memberName === m)) { setMemErr(`${m} has joined the trip with an account. Remove their account first.`); return; }
-                if (T.expenses.some(x => x.paid === m || x.split.includes(m)) || T.payments.some(p => p.from === m || p.to === m)) { setMemErr(`${m} is part of an expense or payment. Edit those first.`); return; }
-                update(t => { t.members = t.members.filter(x => x !== m); t.flights.forEach(f => { f.who = f.who.filter(x => x !== m); }); });
+                if (T.expenses.some(x => x.paid === m || x.split.includes(m) || m in x.payers) || T.payments.some(p => p.from === m || p.to === m)) { setMemErr(`${m} is part of an expense or payment. Edit those first.`); return; }
+                update(t => { t.members = t.members.filter(x => x !== m); t.flights.forEach(f => { f.who = f.who.filter(x => x !== m); }); delete t.presence[m]; });
               }}>×</button>}</span>
           ))}
         </div>
@@ -651,6 +674,7 @@ function SettingsSheet({ T, update, onClose, onBudget, onFund }: { T: Trip; upda
         <BuddyAdd T={T} update={update} />
         <p className="err">{memErr}</p>
       </div>
+      <PresenceField T={T} update={update} />
 
       <CoverField T={T} update={update} />
       <div className="field"><span className="label">Budget</span>
@@ -760,13 +784,14 @@ function RenameSheet({ T, name, update, onClose }: { T: Trip; name: string; upda
     update(t => {
       t.members = t.members.map(r);
       t.expenses.forEach(x => {
-        x.paid = r(x.paid); x.split = x.split.map(r);
+        x.paid = r(x.paid); x.split = x.split.map(r); x.payers = Object.fromEntries(Object.entries(x.payers).map(([k, v]) => [r(k), v]));
         x.vals = Object.fromEntries(Object.entries(x.vals).map(([k, v]) => [r(k), v]));
         x.items.forEach(i => { i.who = i.who.map(r); });
       });
       t.payments.forEach(p => { p.from = r(p.from); p.to = r(p.to); });
       if (t.fund) t.fund.holder = r(t.fund.holder);
       t.flights.forEach(f => { f.who = f.who.map(r); });
+      if (t.presence[name]) { t.presence[nu] = t.presence[name]; delete t.presence[name]; }
       if (t.me === name) t.me = nu;
     });
     toast(`Renamed ${name} to ${nu}.`);

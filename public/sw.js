@@ -1,6 +1,6 @@
 // Offline support for the installed app. Trip data itself is cached by the app
 // (localStorage) and syncs to Supabase when the phone is back online.
-const CACHE = 'tripledger-v7';
+const CACHE = 'tripledger-v8';
 const PAGES = ['/', '/new', '/trip', '/map', '/profile', '/wrapped', '/report', '/recap', '/login', '/maps/world.json', '/maps/ph-provinces.json'];
 
 self.addEventListener('install', e => {

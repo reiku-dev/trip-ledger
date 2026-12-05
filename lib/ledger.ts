@@ -21,6 +21,8 @@ export interface Expense {
   extra: number; // by item: service charge, tax or tip on top of the items (expense currency)
   /** Paid back to `paid` in installments (e.g. a booking paid monthly). null = pay back any time. */
   inst: Installments | null;
+  /** When several people paid one bill: how much each paid (expense currency). Empty = `paid` paid it all. */
+  payers: Record<string, number>;
 }
 /** A schedule for paying back an expense: `n` payments, every month / 2 weeks / week, the first one due on `first`. */
 export interface Installments { n: number; every: InstEvery; first: string }
@@ -90,6 +92,8 @@ export interface Trip {
   rate: number; // pesos per 1 unit of `cur`
   /** Other countries on the same trip (e.g. Japan then Korea), each with its own currency and rate. */
   more: Stop[];
+  /** Days each person is there, when not the whole trip ('' = from the start / to the end). */
+  presence: Record<string, { from: string; to: string }>;
   members: string[];
   me: string;
   expenses: Expense[];
@@ -146,6 +150,10 @@ export function normalize(raw: any): Trip {
     countryCode,
     provinces: Array.isArray(t.provinces) ? [...new Set<string>(t.provinces.map(String))] : [],
     places: Array.isArray(t.places) ? [...new Set<string>(t.places.map((x: unknown) => String(x).trim()).filter(Boolean))].slice(0, 40) : [],
+    presence: Object.fromEntries(Object.entries(t.presence && typeof t.presence === 'object' ? t.presence : {})
+      .filter(([m]) => members.includes(m))
+      .map(([m, v]: [string, any]) => [m, { from: date(v?.from), to: date(v?.to) }]) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .filter(([, v]) => (v as { from: string }).from || (v as { to: string }).to)),
     startDate: date(t.startDate),
     endDate: date(t.endDate),
     cur,
@@ -169,6 +177,7 @@ export function normalize(raw: any): Trip {
         fromFund: !!e.fromFund,
         by: typeof e.by === 'string' ? e.by.slice(0, 40) : '',
         inst: normInst(e.inst),
+        payers: normPayers(e.payers, members),
         ...splitFields(e, members),
       })),
     payments: (Array.isArray(t.payments) ? t.payments : [])
@@ -323,7 +332,7 @@ export function balances(T: Trip) {
   const b = z(), paid = z(), owed = z(), sent = z(), recv = z();
   for (const e of T.expenses) {
     const c = cents(T, e.amt, e.cur);
-    if (e.paid in b) { b[e.paid] += c; paid[e.paid] += c; }
+    for (const [p, pc] of Object.entries(payerCents(T, e, c))) if (p in b) { b[p] += pc; paid[p] += pc; }
     const sh = expShares(T, e);
     for (const p in sh) if (p in b) { b[p] -= sh[p]; owed[p] += sh[p]; }
   }
@@ -347,7 +356,9 @@ export function settle(T: Trip): Transfer[] {
   };
   for (const e of T.expenses) {
     const sh = expShares(T, e);
-    for (const p in sh) add(p, e.paid, sh[p]);
+    const pc = payerCents(T, e, cents(T, e.amt, e.cur));
+    if (Object.keys(pc).length < 2) { for (const p in sh) add(p, e.paid, sh[p]); continue; }
+    for (const [from, row] of Object.entries(splitAmongPayers(sh, pc))) for (const [to, c] of Object.entries(row)) add(from, to, c);
   }
   for (const p of T.payments) if (!p.pending) add(p.to, p.from, cents(T, p.amt, p.cur));
   const out: Transfer[] = [];
@@ -452,7 +463,7 @@ export function summaryText(T: Trip) {
     `${T.name} — Total: ${money(T, total, V)}${altP(T, total, V)}` +
     (isLocal(T) ? '' : `\nRate: ${symOf(T, T.cur).trim()}1 = ₱${T.rate}`) +
     '\n\nExpenses:\n' +
-    T.expenses.map(e => `• ${e.desc}: ${money(T, e.amt, e.cur)}${altP(T, e.amt, e.cur)} — paid by ${e.paid}; split: ${e.split.join(', ')}`).join('\n') +
+    T.expenses.map(e => `• ${e.desc}: ${money(T, e.amt, e.cur)}${altP(T, e.amt, e.cur)} — paid by ${paidByText(e)}; split: ${e.split.join(', ')}`).join('\n') +
     (T.payments.length ? '\n\nPayments made:\n' + T.payments.map(p => `• ${p.from} → ${p.to}: ${money(T, p.amt, p.cur)}`).join('\n') : '') +
     '\n\nStill to settle:\n' +
     (t.length ? t.map(([f, to, c]) => `• ${f} → ${to}: ${money(T, c / 100, V)}${altP(T, c / 100, V)}`).join('\n') : 'Everyone is settled!')
@@ -596,7 +607,7 @@ export function activityBetween(prev: Trip, next: Trip, by: string): LogEntry[] 
 /** The trip owner (or anyone on a trip that isn't shared). */
 export const isOwnerOf = (T: Trip, userId: string | undefined) => !T.ownerId || T.ownerId === userId || T.accounts.length <= 1;
 /** The owner, whoever added it, or whoever paid can change or delete an expense. Older ones (no "by") are open to all. */
-export const canEditExpense = (T: Trip, e: Expense, userId: string | undefined) => isOwnerOf(T, userId) || !e.by || e.by === T.me || e.paid === T.me;
+export const canEditExpense = (T: Trip, e: Expense, userId: string | undefined) => isOwnerOf(T, userId) || !e.by || e.by === T.me || e.paid === T.me || T.me in (e.payers ?? {});
 export const canEditPayment = (T: Trip, p: Payment, userId: string | undefined) => isOwnerOf(T, userId) || !p.by || [p.by, p.from, p.to].includes(T.me);
 
 /* ---------- installments ---------- */
@@ -675,4 +686,51 @@ export function openInstallments(T: Trip) {
       const n = (x: InstRow[]) => x.filter(r => r.next).map(r => r.next!.due).sort()[0] ?? '9999';
       return n(a.rows).localeCompare(n(b.rows));
     });
+}
+
+/* ---------- several payers ---------- */
+export function normPayers(v: unknown, members: string[]): Record<string, number> {
+  if (!v || typeof v !== 'object') return {};
+  const o = Object.fromEntries(Object.entries(v as Record<string, unknown>)
+    .map(([m, a]) => [m, Math.round(Number(a) * 100) / 100] as const)
+    .filter(([m, a]) => members.includes(m) && a > 0));
+  return Object.keys(o).length > 1 ? o : {};
+}
+/** Who paid an expense and how much, in the cents `c` it is worth (one entry when one person paid). */
+export function payerCents(T: Trip, e: Expense, c = cents(T, e.amt, e.cur)): Record<string, number> {
+  const ps = e.payers ?? {};
+  if (Object.keys(ps).length < 2 || e.fromFund) return { [e.paid]: c };
+  return weighted(c, ps);
+}
+export const payersOf = (e: Expense) => (Object.keys(e.payers ?? {}).length > 1 && !e.fromFund ? Object.keys(e.payers) : [e.paid]);
+/** "Rey", "Rey & Jed" or "Rey, Jed & Noel" */
+export function paidByText(e: Expense) {
+  if (e.fromFund) return 'Common fund';
+  const ps = payersOf(e);
+  return ps.length < 3 ? ps.join(' & ') : `${ps.slice(0, -1).join(', ')} & ${ps[ps.length - 1]}`;
+}
+
+/* ---------- who's there which days ---------- */
+/** People on the trip on a day (everyone, unless their arrive/leave dates say otherwise). */
+export function presentOn(T: Trip, day: string) {
+  return T.members.filter(m => {
+    const p = T.presence?.[m];
+    return !p || !day || ((!p.from || p.from <= day) && (!p.to || day <= p.to));
+  });
+}
+
+/** Who owes which payer what: each person's share goes to the payers in proportion to what they paid,
+ *  then single cents are moved so every payer gets back exactly what they paid. */
+export function splitAmongPayers(sh: Record<string, number>, pc: Record<string, number>) {
+  const rows: Record<string, Record<string, number>> = {};
+  const col: Record<string, number> = Object.fromEntries(Object.keys(pc).map(p => [p, 0]));
+  for (const m in sh) { rows[m] = weighted(sh[m], pc); for (const p in rows[m]) col[p] += rows[m][p]; }
+  for (let guard = 0; guard < 1000; guard++) {
+    const over = Object.keys(pc).find(p => col[p] > pc[p]), under = Object.keys(pc).find(p => col[p] < pc[p]);
+    if (!over || !under) break;
+    const m = Object.keys(rows).find(k => rows[k][over] > 0);
+    if (!m) break;
+    rows[m][over]--; rows[m][under] = (rows[m][under] || 0) + 1; col[over]--; col[under]++;
+  }
+  return rows;
 }

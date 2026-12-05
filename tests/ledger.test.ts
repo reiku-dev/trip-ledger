@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { balances, conv, expShares, fundStats, myStats, normalize, settle, weighted, type Trip } from '../lib/ledger';
+import { balances, presentOn, conv, expShares, fundStats, myStats, normalize, settle, weighted, type Trip } from '../lib/ledger';
 import { parseReceipt } from '../lib/receipt-parse';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -122,5 +122,32 @@ describe('trips with more than one country', () => {
   it('an unknown currency falls back to pesos instead of breaking', () => {
     const X = trip({ countryCode: 'JP', cur: 'JPY', rate: 0.38, members: ['A'], expenses: [{ id: 'z', desc: 'x', amt: 10, cur: 'EUR', paid: 'A', split: ['A'] }] });
     expect(X.expenses[0].cur).toBe('PHP');
+  });
+});
+
+describe('several payers and who is there', () => {
+  it('each person owes the payers in proportion to what they paid', () => {
+    const T = trip({ members: ['Rey', 'Jed', 'Ana'], cur: 'PHP', countryCode: 'PH',
+      expenses: [{ id: 'e', desc: 'Dinner', amt: 3000, cur: 'PHP', paid: 'Rey', payers: { Rey: 2000, Jed: 1000 }, split: ['Rey', 'Jed', 'Ana'] }] });
+    const { b, paid } = balances(T);
+    expect(paid).toEqual({ Rey: 200000, Jed: 100000, Ana: 0 });
+    expect(b).toEqual({ Rey: 100000, Jed: 0, Ana: -100000 });
+    // Ana's ₱1,000 goes ₱667 to Rey, ₱333 to Jed; Jed owes Rey ₱667 and is owed ₱333 by... netting stays exact
+    const total = settle(T).reduce((s, [, , c]) => s + c, 0);
+    expect(settle(T).filter(([f]) => f === 'Ana').reduce((s, [, , c]) => s + c, 0)).toBe(100000);
+    expect(total).toBeGreaterThan(0);
+    const net: Record<string, number> = { Rey: 0, Jed: 0, Ana: 0 };
+    for (const [f, t, c] of settle(T)) { net[f] -= c; net[t] += c; }
+    expect(net).toEqual({ Rey: 100000, Jed: 0, Ana: -100000 });
+  });
+  it('drops a payers list with only one person', () => {
+    const T = trip({ members: ['Rey', 'Jed'], expenses: [{ id: 'e', desc: 'x', amt: 10, cur: 'PHP', paid: 'Rey', payers: { Rey: 10 }, split: ['Rey', 'Jed'] }] });
+    expect(T.expenses[0].payers).toEqual({});
+  });
+  it('knows who is there on a day', () => {
+    const T = trip({ members: ['Rey', 'Jed', 'Ana'], startDate: '2027-04-10', endDate: '2027-04-13', presence: { Jed: { from: '2027-04-11', to: '' }, Ana: { from: '', to: '2027-04-12' }, Ghost: { from: '2027-04-11' } } });
+    expect(Object.keys(T.presence)).toEqual(['Jed', 'Ana']);
+    expect(presentOn(T, '2027-04-10')).toEqual(['Rey', 'Ana']);
+    expect(presentOn(T, '2027-04-13')).toEqual(['Rey', 'Jed']);
   });
 });

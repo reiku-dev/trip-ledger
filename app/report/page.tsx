@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useApp, useRequireUser } from '../providers';
 import {
   balances, conv, fmtD, rateOf, tripCountries, tripCurs, fundStats, isLocal, money, settle, symOf, tripDates, tripDayList, ymd, type Trip,
+  paidByText,
 } from '@/lib/ledger';
 import { categoryOf } from '@/lib/categories';
 import { countryName, flag, provinceName } from '@/lib/countries';
@@ -21,7 +22,7 @@ function csvFor(T: Trip) {
   const rows: unknown[][] = [[T.name], [tripDates(T)], []];
   rows.push(['Date', 'What for', 'Category', 'Paid by', 'Split between', 'Amount', 'Currency', ...(L ? [] : ['In pesos'])]);
   for (const e of [...T.expenses].sort((a, b) => (a.at || 0) - (b.at || 0))) {
-    rows.push([e.at ? ymd(e.at) : '', e.desc, categoryOf(e.category).label, e.fromFund ? 'Common fund' : e.paid, e.split.join('; '), e.amt.toFixed(2), e.cur,
+    rows.push([e.at ? ymd(e.at) : '', e.desc, categoryOf(e.category).label, paidByText(e), e.split.join('; '), e.amt.toFixed(2), e.cur,
       ...(L ? [] : [conv(T, e.amt, e.cur, 'PHP').toFixed(2)])]);
   }
   const { b, owed, paid } = balances(T);
@@ -124,7 +125,7 @@ function Report() {
             <tr key={e.id}>
               <td className="nw">{e.at ? fmtD(e.at) : ''}</td>
               <td>{e.desc}<small>{categoryOf(e.category).label}</small></td>
-              <td>{e.fromFund ? 'Common fund' : e.paid}</td>
+              <td>{paidByText(e)}</td>
               <td>{e.split.length === T.members.length ? 'Everyone' : e.split.join(', ')}</td>
               <td className="n">{money(T, e.amt, e.cur)}{!L && e.cur !== V && <small>{money(T, conv(T, e.amt, e.cur, V), V)}</small>}</td>
             </tr>

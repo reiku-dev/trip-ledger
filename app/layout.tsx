@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   title: 'Trip Ledger',
   description: 'Split trip expenses with friends and keep a history of every trip.',
   manifest: '/manifest.webmanifest',
-  icons: { icon: '/icons/icon-192.png', apple: '/icons/icon-192.png' },
+  icons: { icon: [{ url: '/icons/icon.svg', type: 'image/svg+xml' }, { url: '/icons/icon-192.png', sizes: '192x192' }], apple: '/icons/apple-180.png' },
   appleWebApp: { capable: true, title: 'Trip Ledger', statusBarStyle: 'default' },
 };
 
