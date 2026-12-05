@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useApp, useFirstName, useRequireUser } from './providers';
-import { conv, myStats, peso, toConfirm, todayYmd, tripCountries, tripDates, tripStatus, tripTotalPHP, tripYear, ymdToMs, type Trip } from '@/lib/ledger';
+import { conv, myStats, peso, settle, toConfirm, todayYmd, tripCountries, tripDates, tripStatus, tripTotalPHP, tripYear, ymdToMs, type Trip } from '@/lib/ledger';
 import { countryName, flag } from '@/lib/countries';
 import { abroadCount, countryVisits } from '@/lib/travel';
 import { passportState } from '@/lib/profile';
@@ -10,7 +10,7 @@ import { Icon } from '@/components/ui';
 import Avatar from '@/components/Avatar';
 import { NotifyNudge } from '@/components/Notify';
 import { useSignedUrl } from '@/lib/media';
-import { airlineBy, airportName, flightCode } from '@/lib/flights';
+import { airlineBy, flightCode } from '@/lib/flights';
 import { fmtTime, sortFlights } from '@/components/Flights';
 
 function TripCard({ T }: { T: Trip }) {
@@ -51,36 +51,50 @@ function Countdown({ list }: { list: Trip[] }) {
   const flLine = fl ? ['✈ ' + (flightCode(airlineBy(fl.airline)?.code ?? '', fl.number) || 'Flight'), fl.date === today ? 'today' : '', fl.dep && fmtTime(fl.dep), fl.terminal && `Terminal ${fl.terminal.replace(/^t(erminal)?\s*/i, '')}`].filter(Boolean).join(' · ') : '';
   // Route from the first flight there, e.g. MNL → MPH, when flights are added.
   const out = sortFlights(T.flights.filter(f => f.from && f.to))[0];
-  const city = (c: string) => (airportName(c).split(/[,(]/)[0] || '').replace(/ (International )?Airport$/i, '').trim();
   const share = myShare(T);
+  const note = [out && !now ? `${out.from.toUpperCase()} → ${out.to.toUpperCase()}` : '', flLine.replace(/^✈ /, ''),
+    planned.length ? `Today: ${planned.slice(0, 2).map(p => p.title).join(', ')}${planned.length > 2 ? ` +${planned.length - 2}` : ''}` : ''].filter(Boolean).join(' · ');
   return (
-    <Link href={`/trip?id=${encodeURIComponent(T.id)}`} className={`pass ${now ? 'now' : ''}`}>
-      <span className="pass-top">
-        <span className="pass-k">{now ? 'Happening now' : 'Next trip'}</span>
-        <span className="pass-chip">{now ? `Day ${dayN} of ${total}` : days === 1 ? 'Tomorrow' : `In ${days} days`}</span>
-      </span>
-      {out && !now ? (
-        <span className="pass-route">
-          <span className="pass-code"><b>{out.from.toUpperCase()}</b><small>{city(out.from) || ' '}</small></span>
-          <span className="pass-line" aria-hidden="true"><i /><Icon.plane /><i /></span>
-          <span className="pass-code end"><b>{out.to.toUpperCase()}</b><small>{city(out.to) || ' '}</small></span>
+    <section className="stack" style={{ gap: 8 }}>
+      <h2 className="lbl">{now ? 'Happening now' : 'Next trip'}</h2>
+      <Link href={`/trip?id=${encodeURIComponent(T.id)}`} className="next">
+        <span className="next-top">
+          <span className="flagdot" aria-hidden="true">{flag(T.countryCode)}</span>
+          <span className="next-main"><b>{T.name}</b><small>{shortDates(T)}{T.endDate && T.startDate ? `, ${T.startDate.slice(0, 4)}` : ''} · {T.members.length} {T.members.length === 1 ? 'person' : 'people'}</small></span>
+          <span className="chip">{now ? `Day ${dayN} of ${total}` : days === 1 ? 'Tomorrow' : `${days} days`}</span>
         </span>
-      ) : (
-        <span className="pass-count"><b>{now ? dayN : days}</b><span>{now ? `of ${total} days in ${where}` : `${days === 1 ? 'day' : 'days'} to ${where}`}</span></span>
-      )}
-      <span className="pass-name">{flag(T.countryCode)} {T.name}</span>
-      {(flLine || planned.length > 0) && (
-        <span className="pass-note">{flLine}{flLine && planned.length > 0 ? ' · ' : ''}{planned.length > 0 && `Today: ${planned.slice(0, 2).map(p => p.title).join(', ')}${planned.length > 2 ? ` +${planned.length - 2}` : ''}`}</span>
-      )}
-      <span className="pass-tear" aria-hidden="true" />
-      <span className="pass-stub">
-        <span><small>Dates</small><b>{shortDates(T)}</b></span>
-        <span><small>Group</small><b>{T.members.length} {T.members.length === 1 ? 'person' : 'people'}</b></span>
-        {T.checklist.length > 0
-          ? <span><small>Ready</small><b>{done} of {T.checklist.length}</b></span>
-          : <span><small>Your share</small><b>{share === null ? '—' : peso(share)}</b></span>}
-      </span>
-    </Link>
+        {note && <span className="next-note">{note}</span>}
+        <span className="next-stats">
+          <span><small>Spent</small><b>{peso(tripTotalPHP(T))}</b></span>
+          <span><small>Your share</small><b>{share === null ? '—' : peso(share)}</b></span>
+          {T.checklist.length > 0
+            ? <span><small>Checklist</small><b>{done} of {T.checklist.length}</b></span>
+            : <span><small>Where</small><b>{where}</b></span>}
+        </span>
+      </Link>
+    </section>
+  );
+}
+
+/** What you owe and are owed across all your trips, in pesos. */
+function MoneySummary({ list }: { list: Trip[] }) {
+  let owe = 0, owed = 0;
+  const oweTo = new Set<string>(), owedBy = new Set<string>();
+  for (const T of list) {
+    if (!T.me) continue;
+    for (const [f, t, c] of settle(T)) {
+      const php = conv(T, c / 100, T.view, 'PHP');
+      if (f === T.me) { owe += php; oweTo.add(t); }
+      if (t === T.me) { owed += php; owedBy.add(f); }
+    }
+  }
+  if (owe < 1 && owed < 1) return null;
+  const who = (s: Set<string>, pre: string) => (s.size === 1 ? `${pre} ${[...s][0]}` : `${pre} ${s.size} people`);
+  return (
+    <section className="moneysum">
+      <div><small>You owe</small><b className={owe >= 1 ? 'neg' : ''}>{peso(Math.round(owe))}</b><small>{owe >= 1 ? who(oweTo, 'to') : 'All paid'}</small></div>
+      <div><small>You&apos;re owed</small><b className={owed >= 1 ? 'pos' : ''}>{peso(Math.round(owed))}</b><small>{owed >= 1 ? who(owedBy, 'from') : 'Nothing pending'}</small></div>
+    </section>
   );
 }
 
@@ -126,7 +140,7 @@ export default function HomePage() {
       <header className="hello">
         <div>
           <p className="hint">{first ? `Hi, ${first}` : 'Welcome'}</p>
-          <h1>My trips</h1>
+          <h1>Trips</h1>
         </div>
         <Link href="/profile" aria-label="Profile" style={{ textDecoration: 'none' }}><Avatar /></Link>
       </header>
@@ -140,6 +154,7 @@ export default function HomePage() {
       )}
 
       <NotifyNudge />
+      <MoneySummary list={list} />
       <Countdown list={list} />
 
       <div className="stats">
@@ -149,7 +164,7 @@ export default function HomePage() {
       </div>
 
       {list.some(T => tripYear(T) === year) && (
-        <Link href="/wrapped" className="wrapped-banner"><span><b>Your {year} in travel</b><br /><span style={{ opacity: .8, fontSize: 'var(--fs-s)' }}>Trips, countries, days away, top buddy</span></span><span className="go">See Wrapped</span></Link>
+        <Link href="/wrapped" className="wrapped-banner"><span><b>Your {year} in travel</b><br /><span style={{ opacity: .8, fontSize: 'var(--fs-s)' }}>Trips, countries, days away, top buddy</span></span><span className="go">Open Insights</span></Link>
       )}
 
       {snap.sync === 'offline' && <p className="note">You&apos;re offline. Changes are saved on this phone and will sync later.</p>}
@@ -159,7 +174,7 @@ export default function HomePage() {
       ) : list.length ? (
         [...byYear.entries()].map(([y, ts]) => (
           <section key={y} className="stack" style={{ gap: 10 }}>
-            <div className="section-h"><h2>{y}</h2><span className="hint num">{peso(ts.reduce((s, T) => s + tripTotalPHP(T), 0))}</span></div>
+            <div className="section-h"><h2 className="lbl">{y}</h2><span className="hint num">{peso(ts.reduce((s, T) => s + tripTotalPHP(T), 0))}</span></div>
             <div className="trips">{ts.map(T => <TripCard key={T.id} T={T} />)}</div>
           </section>
         ))

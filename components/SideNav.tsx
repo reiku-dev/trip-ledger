@@ -9,6 +9,7 @@ import Avatar from './Avatar';
 const ITEMS = [
   { href: '/', label: 'Trips', I: Icon.trips },
   { href: '/map', label: 'Travel map', I: Icon.map },
+  { href: '/wrapped', label: 'Insights', I: Icon.chart },
   { href: '/profile', label: 'Profile', I: Icon.user },
 ];
 
@@ -22,7 +23,7 @@ export default function SideNav() {
   return (
     <nav className="sidenav" aria-label="Main">
       <Link href="/" className="brand"><img src="/icons/icon-192.png" alt="" width={32} height={32} /><span>Trip Ledger</span></Link>
-      <Link href="/new" className="btn mango block side-new"><Icon.plus />New trip</Link>
+      <Link href="/new" className="btn block side-new"><Icon.plus />New trip</Link>
       <ul>
         {ITEMS.map(({ href, label, I }) => (
           <li key={href}><Link href={href} aria-current={path === href ? 'page' : undefined}><I />{label}</Link></li>

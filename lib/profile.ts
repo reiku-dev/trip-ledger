@@ -1,7 +1,7 @@
 // The traveler's profile: name, travel documents and places visited outside the app.
 // Saved to the `profiles` table (one row per user, private by RLS) with a copy on the device.
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isTheme, type Mode, type ThemeId } from './themes';
+import type { Mode } from './themes';
 
 export interface Visa {
   id: string;
@@ -21,7 +21,7 @@ export interface Profile {
   visitedProvinces: string[]; // PH provinces visited before using the app
   photo: string; // small JPEG data URL, '' = none
   gcash: { name: string; number: string; qr: string }; // qr = storage path
-  appearance: { accent: ThemeId; mode: Mode };
+  appearance: { mode: Mode };
   updatedAt: number;
 }
 
@@ -50,9 +50,8 @@ export function normalizeProfile(raw: any): Profile {
     gcash: { name: s(p.gcash?.name), number: s(p.gcash?.number), qr: s(p.gcash?.qr) },
     photo: typeof p.photo === 'string' && p.photo.startsWith('data:image/') && p.photo.length < 300000 ? p.photo : '',
     appearance: {
-      // Old color themes (pine, ocean…) become Boarding Pass, or Night Market for people who used dark mode.
-      accent: isTheme(p.appearance?.accent) ? p.appearance.accent : p.appearance?.mode === 'dark' ? 'night' : 'pass',
-      mode: ['light', 'dark'].includes(p.appearance?.mode) ? p.appearance.mode : 'system',
+      // People who picked Night Market start in dark mode.
+      mode: ['light', 'dark'].includes(p.appearance?.mode) ? p.appearance.mode : p.appearance?.accent === 'night' ? 'dark' : 'system',
     },
     updatedAt: typeof p.updatedAt === 'number' ? p.updatedAt : 0,
   };

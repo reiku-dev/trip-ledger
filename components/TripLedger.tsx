@@ -25,6 +25,7 @@ import { SplitEditor, itemsTotal, splitProblem, type SplitState } from './Split'
 import { BudgetCard, BudgetSheet, ChecklistCard, Confetti, CoverField, PaySheet, PlacesField, ReceiptField, useCoverUrl } from './TripExtras';
 import { ADD_EVENT } from './BottomNav';
 import { AwayNote, ManyPayers, PresenceField } from './Presence';
+import { AttentionCard } from './Attention';
 import { InstallmentFields, InstallmentsCard, InstNote, type PayReq } from './Installments';
 
 const SYNC_TEXT: Record<string, string> = { idle: '', saving: 'Saving…', saved: 'Saved', offline: 'Offline · will sync', error: 'Not saved' };
@@ -91,9 +92,11 @@ export default function TripLedger({ trip }: { trip: Trip }) {
           {!L && <div className="sub2">{alt(T, total, V)} · {tripCurs(T).filter(c => c !== 'PHP').map(c => `${symOf(T, c).trim()}1 = ₱${rateOf(T, c)}`).join(' · ')}</div>}
         </div>
         <div className="hero-stats">
-          <div><div className="k">My share</div><div className="v">{mine ? money(T, (mine.own + mine.grp) / 100, V) : '—'}</div></div>
+          <div><div className="k">Your share</div><div className="v">{mine ? money(T, (mine.own + mine.grp) / 100, V) : '—'}</div></div>
+          {(() => { const myB = T.me && T.members.includes(T.me) ? balances(T).b[T.me] / 100 : 0; return (
+            <div><div className="k">{myB < -0.004 ? 'You owe' : myB > 0.004 ? "You're owed" : 'Your balance'}</div>
+              <div className={`v ${myB < -0.004 ? 'neg' : myB > 0.004 ? 'pos' : ''}`}>{Math.abs(myB) > 0.004 ? money(T, Math.abs(myB), V) : 'Settled'}</div></div>); })()}
           <div><div className="k">Per day</div><div className="v">{days ? money(T, total / days, V) : '—'}</div></div>
-          <div><div className="k">Expenses</div><div className="v">{T.expenses.length}</div></div>
         </div>
       </section>
 
@@ -109,7 +112,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
 
       {tab === 'overview' && (
         <div className="ov-grid">
-          <InstallmentsCard T={T} update={update} onPay={setPaying} onOpen={id => { setEditId(id); setSheet('expense'); }} />
+          <AttentionCard T={T} update={update} onPay={setPaying} onSettle={() => { setTab('settle'); window.scrollTo({ top: 0 }); }} />
           <FlightsCard T={T} update={update} quiet={isLocal(T)} />
           <BudgetCard T={T} onEdit={() => setSheet('budget')} />
           <FundCard T={T} update={update} onSetup={() => setSheet('fund')} />
@@ -156,7 +159,7 @@ function Overview({ T }: { T: Trip }) {
   return (
     <>
       <section className="card">
-        <h2>Where the money went</h2>
+        <h2>Spending</h2>
         {sum ? (
           <>
             <div className="catbar" role="img" aria-label="Spending by category">

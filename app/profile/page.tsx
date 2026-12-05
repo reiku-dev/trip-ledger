@@ -10,7 +10,7 @@ import { daysUntil, maskNumber, passportState, type Profile, type Visa } from '@
 import { CountryButton, CountryPicker, Sheet } from '@/components/ui';
 import { backupText, peso, tripTotalPHP } from '@/lib/ledger';
 import { abroadCount, countryVisits } from '@/lib/travel';
-import { THEMES } from '@/lib/themes';
+import { MODES } from '@/lib/themes';
 import Avatar from '@/components/Avatar';
 import PassportCard from '@/components/PassportCard';
 import GcashSection from '@/components/GcashSection';
@@ -45,7 +45,6 @@ export default function ProfilePage() {
   const trips = Object.values(snap.trips);
   const visits = countryVisits(trips, profile);
   const pp = passportState(profile);
-  const theme = THEMES.find(t => t.id === profile.appearance.accent) ?? THEMES[0];
   const set = (fn: (p: Profile) => void) => { const p = structuredClone(profile); fn(p); saveProfile(p); };
   const name = profile.displayName || String(user.user_metadata?.full_name || user.user_metadata?.name || '');
 
@@ -147,9 +146,9 @@ export default function ProfilePage() {
 
       <section className="card" style={{ paddingBlock: 6 }}>
         <button type="button" className="item btnlike" onClick={() => setSheet('appearance')}>
-          <span className="lead"><span className="theme-dot" style={{ background: theme.bg, ['--a' as string]: theme.a, ['--b' as string]: theme.b } as React.CSSProperties} /></span>
+          <span className="lead"><span className="mode-dot" aria-hidden="true" /></span>
           <span className="t">Appearance</span>
-          <span className="s">{theme.label}</span>
+          <span className="s">{MODES.find(m => m.id === profile.appearance.mode)?.label ?? 'Auto'}</span>
           <span className="v" style={{ fontFamily: 'var(--f-body)', color: 'var(--muted)' }}>›</span>
         </button>
       </section>
@@ -173,15 +172,13 @@ export default function ProfilePage() {
 
       {sheet === 'appearance' && (
         <Sheet title="Appearance" onClose={() => setSheet('')}>
-          <div className="theme-pick" role="radiogroup" aria-label="Theme">
-            {THEMES.map(t => (
-              <button key={t.id} type="button" role="radio" aria-checked={profile.appearance.accent === t.id} className={`theme-card t-${t.id}`}
-                onClick={() => set(p => { p.appearance.accent = t.id; })}>
-                <span className="tc-preview" aria-hidden="true"><i /><i /><i /></span>
-                <b>{t.label}</b><small>{t.hint}</small>
-              </button>
+          <div className="seg" role="radiogroup" aria-label="Light or dark">
+            {MODES.map(m => (
+              <button key={m.id} type="button" role="radio" aria-checked={profile.appearance.mode === m.id} aria-selected={profile.appearance.mode === m.id}
+                onClick={() => set(p => { p.appearance.mode = m.id; })}>{m.label}</button>
             ))}
           </div>
+          <p className="hint">Auto matches your phone or computer.</p>
           {profile.photo && <button type="button" className="link" style={{ alignSelf: 'flex-start' }} onClick={() => set(p => { p.photo = ''; })}>Remove profile photo</button>}
         </Sheet>
       )}

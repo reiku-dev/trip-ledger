@@ -12,7 +12,7 @@ const LEFT = [
   { href: '/map', label: 'Map', I: Icon.map },
 ];
 const RIGHT = [
-  { href: '/wrapped', label: 'Wrapped', I: Icon.spark },
+  { href: '/wrapped', label: 'Insights', I: Icon.chart },
   { href: '/profile', label: 'Profile', I: Icon.user },
 ];
 

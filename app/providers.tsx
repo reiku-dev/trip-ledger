@@ -87,11 +87,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
     if (snap.sync === 'error' && snap.error) toast('Not saved: ' + snap.error);
   }, [snap.sync, snap.error, toast]);
 
-  const { accent } = profileSnap.profile.appearance;
+  const { mode } = profileSnap.profile.appearance;
   useEffect(() => {
     // Wait for the saved profile before switching, so a signed-in user's theme doesn't flicker.
-    if (profileSnap.loaded || !uid) applyTheme(accent);
-  }, [accent, profileSnap.loaded, uid]);
+    if (profileSnap.loaded || !uid) applyTheme(mode);
+  }, [mode, profileSnap.loaded, uid]);
 
   // Share your GCash details with the trips you're on (shown on Settle up).
   const gc = profileSnap.profile.gcash;
