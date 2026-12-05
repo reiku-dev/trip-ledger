@@ -22,7 +22,7 @@ interface AppCtx {
   signOut: () => Promise<void>;
 }
 
-const EMPTY: StoreSnapshot = { trips: {}, loaded: false, sync: 'idle', error: '', sharing: false, media: false };
+const EMPTY: StoreSnapshot = { trips: {}, loaded: false, sync: 'idle', error: '', sharing: false, media: false, social: true };
 const EMPTY_P: ProfileSnap = { profile: EMPTY_PROFILE, loaded: false, sync: 'idle' };
 const Ctx = createContext<AppCtx | null>(null);
 const noopSub = () => () => {};

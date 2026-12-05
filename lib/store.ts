@@ -9,7 +9,9 @@
 // then pushed. If the phone is offline the queue waits and syncs when the connection is back.
 // Databases that haven't run 0003_shared_trips.sql yet use the older one-document-per-trip format.
 import type { SupabaseClient, RealtimeChannel } from '@supabase/supabase-js';
-import { normalize, tripMeta, type Account, type Expense, type PayInfo, type Payment, type Trip } from './ledger';
+import { activityBetween, normalize, tripMeta, type Account, type Comment, type Expense, type LogEntry, type PayInfo, type Payment, type Trip } from './ledger';
+
+type ItemKind = 'expense' | 'payment' | 'comment' | 'log';
 
 export type SyncState = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
 export interface StoreSnapshot {
@@ -21,6 +23,8 @@ export interface StoreSnapshot {
   sharing: boolean;
   /** false until the photos SQL (0005) has been run */
   media: boolean;
+  /** false until the comments SQL (0008) has been run */
+  social: boolean;
 }
 
 export interface Buddy { userId: string; displayName: string; memberName: string; trips: number }
@@ -29,7 +33,7 @@ type Op =
   | { k: 'trip'; id: string; data: Record<string, unknown>; isNew: boolean }
   | { k: 'deltrip'; id: string }
   | { k: 'leave'; id: string }
-  | { k: 'item'; tripId: string; id: string; kind: 'expense' | 'payment'; data: Expense | Payment }
+  | { k: 'item'; tripId: string; id: string; kind: ItemKind; data: Expense | Payment | Comment | LogEntry }
   | { k: 'delitem'; tripId: string; id: string }
   | { k: 'me'; tripId: string; name: string }
   | { k: 'legacy'; id: string; data: Trip };
@@ -51,6 +55,7 @@ export class TripStore {
   private sharing = true;
   /** false until 0005_media.sql has been run */
   media = true;
+  social = true;
   private myPay: PayInfo | null = null;
   private pushedPay = '';
   private sync: SyncState = 'idle';
@@ -91,7 +96,7 @@ export class TripStore {
 
   /* ----- subscription ----- */
   private makeSnap(): StoreSnapshot {
-    return { trips: this.trips, loaded: this.loaded, sync: this.sync, error: this.error, sharing: this.sharing, media: this.media };
+    return { trips: this.trips, loaded: this.loaded, sync: this.sync, error: this.error, sharing: this.sharing, media: this.media, social: this.social };
   }
   private emit() { this.snap = this.makeSnap(); this.listeners.forEach(f => f(this.snap)); }
   getSnapshot = () => this.snap;
@@ -140,9 +145,9 @@ export class TripStore {
     if (err && !missingTable(err)) return this.readFailed(err);
     this.sharing = !err;
 
-    const byTrip = new Map<string, { e: unknown[]; p: unknown[]; a: Account[] }>();
-    const bucket = (id: string) => { if (!byTrip.has(id)) byTrip.set(id, { e: [], p: [], a: [] }); return byTrip.get(id)!; };
-    for (const r of items.data ?? []) (r.kind === 'payment' ? bucket(r.trip_id).p : bucket(r.trip_id).e).push(r.data);
+    const byTrip = new Map<string, { e: unknown[]; p: unknown[]; c: unknown[]; l: unknown[]; a: Account[] }>();
+    const bucket = (id: string) => { if (!byTrip.has(id)) byTrip.set(id, { e: [], p: [], c: [], l: [], a: [] }); return byTrip.get(id)!; };
+    for (const r of items.data ?? []) { const b = bucket(r.trip_id); (r.kind === 'payment' ? b.p : r.kind === 'comment' ? b.c : r.kind === 'log' ? b.l : b.e).push(r.data); }
     for (const r of mems.data ?? []) bucket(r.trip_id).a.push({ userId: r.user_id, memberName: r.member_name || '', displayName: r.display_name || '', role: r.role === 'owner' ? 'owner' : 'member', pay: (r as { pay?: PayInfo }).pay ?? null });
 
     const next: Record<string, Trip> = {};
@@ -157,7 +162,7 @@ export class TripStore {
         const mine = b.a.find(a => a.userId === this.uid);
         e.sort((x, y) => ((x as Expense).at || 0) - ((y as Expense).at || 0));
         p.sort((x, y) => ((x as Payment).at || 0) - ((y as Payment).at || 0));
-        next[row.id] = normalize({ ...d, id: row.id, expenses: e, payments: p, me: mine?.memberName || d.me, ownerId: row.user_id, inviteCode: row.invite_code || '', accounts: b.a });
+        next[row.id] = normalize({ ...d, id: row.id, expenses: e, payments: p, comments: [...b.c, ...((d.comments as unknown[]) || [])], log: [...b.l, ...((d.log as unknown[]) || [])], me: mine?.memberName || d.me, ownerId: row.user_id, inviteCode: row.invite_code || '', accounts: b.a });
       } catch { /* skip unreadable row */ }
     }
     // Trips with changes that haven't synced yet keep the local version.
@@ -202,14 +207,26 @@ export class TripStore {
         if (!same(meta, tripMeta(prev))) this.queue({ k: 'trip', id: t.id, data: meta, isNew: false });
         if (t.me !== prev.me) this.queue({ k: 'me', tripId: t.id, name: t.me });
       }
-      const diff = (kind: 'expense' | 'payment', now: (Expense | Payment)[], before: (Expense | Payment)[]) => {
+      // Every change to expenses and payments also goes into the trip's activity feed.
+      if (prev && this.social) {
+        const acts = activityBetween(prev, t, t.me || this.displayName.split(' ')[0] || 'Someone');
+        if (acts.length) t = { ...t, log: [...t.log, ...acts].slice(-300) };
+      }
+      const diff = (kind: ItemKind, now: { id: string }[], before: { id: string }[]) => {
         const old = new Map(before.map(x => [x.id, x]));
-        for (const x of now) if (!same(x, old.get(x.id))) this.queue({ k: 'item', tripId: t.id, id: x.id, kind, data: x });
+        for (const x of now) if (!same(x, old.get(x.id))) this.queue({ k: 'item', tripId: t.id, id: x.id, kind, data: x as Expense });
         const keep = new Set(now.map(x => x.id));
         for (const x of before) if (!keep.has(x.id)) this.queue({ k: 'delitem', tripId: t.id, id: x.id });
       };
       diff('expense', t.expenses, prev?.expenses ?? []);
       diff('payment', t.payments, prev?.payments ?? []);
+      if (this.social) {
+        // Comments on a deleted expense go with it.
+        const gone = new Set((prev?.expenses ?? []).map(e => e.id).filter(id => !t.expenses.some(e => e.id === id)));
+        if (gone.size) t = { ...t, comments: t.comments.filter(c => !gone.has(c.exp)) };
+        diff('comment', t.comments, prev?.comments ?? []);
+        diff('log', t.log, prev?.log ?? []);
+      }
     }
     if (!prev && !t.ownerId) t = { ...t, ownerId: this.uid, accounts: [{ userId: this.uid, memberName: t.me, displayName: this.displayName, role: 'owner', pay: this.myPay }] };
     this.trips = { ...this.trips, [t.id]: t };
@@ -365,7 +382,12 @@ export class TripStore {
     for (const key of [...this.order]) {
       const op = this.pending[key];
       if (!op) { this.order = this.order.filter(k => k !== key); continue; }
-      const error = await this.run(op);
+      let error = await this.run(op);
+      if (error && op.k === 'item' && (op.kind === 'comment' || op.kind === 'log') && (error.code === '23514' || /kind_check|violates check/i.test(error.message || ''))) {
+        // 0008_comments.sql hasn't been run: comments and activity stay on this phone for now.
+        this.social = false;
+        error = null;
+      }
       if (error && missingTable(error) && op.k !== 'legacy') {
         // The shared-trips SQL hasn't been run: fall back to saving whole trips.
         this.sharing = false;

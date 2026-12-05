@@ -13,7 +13,18 @@ export interface Expense {
   category: CategoryId;
   receipt: string; // storage path of a receipt photo, '' = none
   fromFund: boolean; // paid from the common fund (`paid` is the fund holder)
+  /** How the cost is divided among `split`. Equal unless set. */
+  mode: SplitMode;
+  vals: Record<string, number>; // exact: amount each (expense currency) · percent: % each · shares: share count each
+  items: BillItem[]; // by item: what each person had
+  extra: number; // by item: service charge, tax or tip on top of the items (expense currency)
 }
+/** A comment on an expense. Saved as its own row, so two people commenting at once don't clash. */
+export interface Comment { id: string; exp: string; by: string; text: string; at: number }
+/** One line of the trip's activity feed. */
+export interface LogEntry { id: string; by: string; act: 'add' | 'edit' | 'delete' | 'confirm'; kind: 'expense' | 'payment' | 'trip'; ref: string; what: string; amt: number; cur: string; at: number }
+export type SplitMode = 'equal' | 'exact' | 'percent' | 'shares' | 'items';
+export interface BillItem { id: string; name: string; amt: number; who: string[] }
 
 export interface Payment {
   id: string;
@@ -80,6 +91,8 @@ export interface Trip {
   plan: PlanItem[];
   journal: Record<string, DayNote>; // by YYYY-MM-DD
   flights: Flight[];
+  comments: Comment[];
+  log: LogEntry[];
   view: string; // currency for totals: 'PHP' or `cur`
   lastCur: string;
   createdAt: number;
@@ -136,6 +149,7 @@ export function normalize(raw: any): Trip {
         category: isCategory(e.category) ? e.category : guessCategory(String(e.desc || '')),
         receipt: typeof e.receipt === 'string' ? e.receipt : '',
         fromFund: !!e.fromFund,
+        ...splitFields(e, members),
       })),
     payments: (Array.isArray(t.payments) ? t.payments : [])
       .filter((p: any) => p && num(p.amt) > 0) // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -166,6 +180,14 @@ export function normalize(raw: any): Trip {
     journal: Object.fromEntries(Object.entries(t.journal && typeof t.journal === 'object' ? t.journal : {})
       .filter(([d, v]: [string, any]) => date(d) && v && (String(v.note || '').trim() || v.mood)) // eslint-disable-line @typescript-eslint/no-explicit-any
       .map(([d, v]: [string, any]) => [d, { note: String(v.note || '').slice(0, 2000), mood: String(v.mood || '').slice(0, 8) }])), // eslint-disable-line @typescript-eslint/no-explicit-any
+    comments: (Array.isArray(t.comments) ? t.comments : [])
+      .filter((c: any) => c && c.exp && String(c.text || '').trim()) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .map((c: any) => ({ id: String(c.id || newId()), exp: String(c.exp), by: String(c.by || '').slice(0, 40), text: String(c.text).slice(0, 1000), at: pos(c.at) ?? 0 })) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .sort((a: Comment, b: Comment) => a.at - b.at),
+    log: (Array.isArray(t.log) ? t.log : [])
+      .filter((l: any) => l && l.act && l.kind) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .map((l: any) => ({ id: String(l.id || newId()), by: String(l.by || '').slice(0, 40), act: l.act, kind: l.kind, ref: String(l.ref || ''), what: String(l.what || '').slice(0, 80), amt: Number(l.amt) || 0, cur: String(l.cur || 'PHP'), at: pos(l.at) ?? 0 })) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .sort((a: LogEntry, b: LogEntry) => a.at - b.at).slice(-300),
     flights: (Array.isArray(t.flights) ? t.flights : [])
       .filter((f: any) => f && (String(f.number || '').trim() || String(f.from || '').trim())) // eslint-disable-line @typescript-eslint/no-explicit-any
       .map((f: any) => { const s = (v: unknown, n: number) => String(v ?? '').trim().slice(0, n); const tm = (v: unknown) => (/^\d{2}:\d{2}$/.test(String(v)) ? String(v) : ''); return { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -206,6 +228,51 @@ export const fmtD = (ms: number, withYear = false) =>
   new Date(ms).toLocaleDateString('en-PH', withYear ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' });
 
 /* ---------- splitting (all in cents of the display currency) ---------- */
+const MODES: SplitMode[] = ['equal', 'exact', 'percent', 'shares', 'items'];
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function splitFields(e: any, members: string[]) {
+  const mode: SplitMode = MODES.includes(e.mode) ? e.mode : 'equal';
+  const vals: Record<string, number> = {};
+  if (e.vals && typeof e.vals === 'object') for (const [k, v] of Object.entries(e.vals)) { const n = Number(v); if (members.includes(k) && n >= 0 && isFinite(n)) vals[k] = Math.round(n * 100) / 100; }
+  const items: BillItem[] = (Array.isArray(e.items) ? e.items : []).slice(0, 80)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .map((x: any) => ({ id: String(x?.id || newId()), name: String(x?.name || '').slice(0, 60), amt: Math.max(0, Math.round((Number(x?.amt) || 0) * 100) / 100), who: Array.isArray(x?.who) ? x.who.map(String).filter((m: string) => members.includes(m)) : [] }))
+    .filter((x: BillItem) => x.amt > 0 || x.name);
+  const extra = Math.max(0, Math.round((Number(e.extra) || 0) * 100) / 100);
+  return { mode, vals, items, extra };
+}
+
+/** How heavily each person counts in an expense. Shares of the cost are in proportion to these. */
+export function weightsOf(e: Pick<Expense, 'split' | 'mode' | 'vals' | 'items'>): Record<string, number> {
+  const w: Record<string, number> = {};
+  if (e.mode === 'items' && e.items.length) {
+    for (const it of e.items) { const who = it.who.length ? it.who : e.split; for (const m of who) w[m] = (w[m] || 0) + it.amt / who.length; }
+  } else if (e.mode === 'exact' || e.mode === 'percent' || e.mode === 'shares') {
+    for (const m of e.split) w[m] = e.vals[m] ?? 0;
+  }
+  const sum = Object.values(w).reduce((a, b) => a + b, 0);
+  if (!(sum > 0)) return Object.fromEntries(e.split.map(m => [m, 1]));
+  return w;
+}
+
+/** Divide `cents` by weight, so every cent lands on someone (largest remainder). */
+export function weighted(cents: number, w: Record<string, number>) {
+  const ks = Object.keys(w).filter(k => w[k] > 0);
+  const sum = ks.reduce((a, k) => a + w[k], 0);
+  const o: Record<string, number> = {};
+  if (!ks.length || !sum) return o;
+  const raw = ks.map(k => (cents * w[k]) / sum);
+  const fl = raw.map(Math.floor);
+  let rem = cents - fl.reduce((a, b) => a + b, 0);
+  const order = raw.map((r, i) => [r - fl[i], i] as const).sort((a, b) => b[0] - a[0]);
+  for (const [, i] of order) { if (rem <= 0) break; fl[i]++; rem--; }
+  ks.forEach((k, i) => { o[k] = fl[i]; });
+  return o;
+}
+
+/** Each person's part of an expense, in cents of the display currency. */
+export const expShares = (T: Trip, e: Expense) => (e.mode === 'equal' || !e.mode ? shares(cents(T, e.amt, e.cur), e.split) : weighted(cents(T, e.amt, e.cur), weightsOf(e)));
+
 export function shares(cents: number, split: string[]) {
   const n = split.length;
   const base = Math.floor(cents / n);
@@ -226,7 +293,7 @@ export function balances(T: Trip) {
   for (const e of T.expenses) {
     const c = cents(T, e.amt, e.cur);
     if (e.paid in b) { b[e.paid] += c; paid[e.paid] += c; }
-    const sh = shares(c, e.split);
+    const sh = expShares(T, e);
     for (const p in sh) if (p in b) { b[p] -= sh[p]; owed[p] += sh[p]; }
   }
   for (const p of T.payments) {
@@ -248,7 +315,7 @@ export function settle(T: Trip): Transfer[] {
     d[a + SEP + b] = (d[a + SEP + b] || 0) + c;
   };
   for (const e of T.expenses) {
-    const sh = shares(cents(T, e.amt, e.cur), e.split);
+    const sh = expShares(T, e);
     for (const p in sh) add(p, e.paid, sh[p]);
   }
   for (const p of T.payments) if (!p.pending) add(p.to, p.from, cents(T, p.amt, p.cur));
@@ -339,7 +406,7 @@ export function myStats(T: Trip, me: string) {
   const rows: { e: Expense; mine: number; solo: boolean }[] = [];
   for (const e of T.expenses) {
     if (!e.split.includes(me)) continue;
-    const mine = shares(cents(T, e.amt, e.cur), e.split)[me];
+    const mine = expShares(T, e)[me] || 0;
     const solo = e.split.length === 1;
     if (solo) own += mine; else grp += mine;
     if (e.at && new Date(e.at).toDateString() === today) td += mine;
@@ -392,7 +459,7 @@ function fromOldCalculator(S: any): Trip {
 
 /** Fields that belong to the shared trip document (not per-person or per-expense). */
 export function tripMeta(T: Trip) {
-  const { expenses, payments, me, ownerId, accounts, inviteCode, ...meta } = T; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { expenses, payments, comments, log, me, ownerId, accounts, inviteCode, ...meta } = T; // eslint-disable-line @typescript-eslint/no-unused-vars
   return meta;
 }
 export const isShared = (T: Trip) => T.accounts.length > 1 || !!T.inviteCode;
@@ -466,3 +533,30 @@ export function fundStats(T: Trip) {
 export const needsConfirm = (T: Trip, to: string) => to !== T.me && T.accounts.some(a => a.memberName === to && !!a.userId);
 /** Payments others say they sent you, waiting for you to confirm. */
 export const toConfirm = (T: Trip) => T.payments.filter(p => p.pending && p.to === T.me);
+
+/* ---------- Activity ---------- */
+/** What changed between two versions of a trip, as feed entries by `by`. */
+export function activityBetween(prev: Trip, next: Trip, by: string): LogEntry[] {
+  const out: LogEntry[] = [];
+  const at = Date.now();
+  const ent = (act: LogEntry['act'], kind: LogEntry['kind'], ref: string, what: string, amt: number, cur: string) => out.push({ id: newId(), by, act, kind, ref, what, amt, cur, at });
+  const pe = new Map(prev.expenses.map(e => [e.id, e])), ne = new Map(next.expenses.map(e => [e.id, e]));
+  for (const e of next.expenses) {
+    const o = pe.get(e.id);
+    if (!o) ent('add', 'expense', e.id, e.desc, e.amt, e.cur);
+    else if (JSON.stringify(o) !== JSON.stringify(e)) ent('edit', 'expense', e.id, e.desc, e.amt, e.cur);
+  }
+  for (const e of prev.expenses) if (!ne.has(e.id)) ent('delete', 'expense', e.id, e.desc, e.amt, e.cur);
+  const pp = new Map(prev.payments.map(p => [p.id, p])), np = new Map(next.payments.map(p => [p.id, p]));
+  const pw = (p: Payment) => `${p.from} → ${p.fund ? 'common fund' : p.to}`;
+  for (const p of next.payments) {
+    const o = pp.get(p.id);
+    if (!o) ent('add', 'payment', p.id, pw(p), p.amt, p.cur);
+    else if (o.pending && !p.pending) ent('confirm', 'payment', p.id, pw(p), p.amt, p.cur);
+    else if (JSON.stringify(o) !== JSON.stringify(p)) ent('edit', 'payment', p.id, pw(p), p.amt, p.cur);
+  }
+  for (const p of prev.payments) if (!np.has(p.id)) ent('delete', 'payment', p.id, pw(p), p.amt, p.cur);
+  // Renaming someone touches every expense: show it as one line, not dozens.
+  if (out.length > 6) return [{ id: newId(), by, act: 'edit', kind: 'trip', ref: '', what: `${out.length} expenses and payments`, amt: 0, cur: 'PHP', at }];
+  return out;
+}

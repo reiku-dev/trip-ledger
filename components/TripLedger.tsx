@@ -18,6 +18,9 @@ import { BuddyAdd } from './Buddies';
 import { FlightsCard } from './Flights';
 import { ConfirmCard } from './Confirm';
 import { ping } from '@/lib/push';
+import { mediaPath, uploadImage } from '@/lib/media';
+import { ActivityButton, ActivitySheet, Comments } from './Activity';
+import { SplitEditor, itemsTotal, splitProblem, type SplitState } from './Split';
 import { BudgetCard, BudgetSheet, ChecklistCard, Confetti, CoverField, PaySheet, PlacesField, ReceiptField, useCoverUrl } from './TripExtras';
 import type { PayInfo } from '@/lib/ledger';
 
@@ -30,7 +33,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
   const L = isLocal(T);
   const V = T.view;
   const [tab, setTab] = useState<Tab>('overview');
-  const [sheet, setSheet] = useState<'' | 'expense' | 'settings' | 'payment' | 'budget' | 'fund'>('');
+  const [sheet, setSheet] = useState<'' | 'expense' | 'settings' | 'payment' | 'budget' | 'fund' | 'activity'>('');
   const [paying, setPaying] = useState<{ from: string; to: string; cents: number; pay: PayInfo } | null>(null);
   const [fire, setFire] = useState(0);
   const coverUrl = useCoverUrl(trip);
@@ -62,7 +65,10 @@ export default function TripLedger({ trip }: { trip: Trip }) {
       <header className="topbar">
         <Link className="back" href="/"><Icon.back />Trips</Link>
         <span className="sync" aria-live="polite">{SYNC_TEXT[snap.sync]}</span>
-        <button className="icon-btn" type="button" aria-label="Trip settings" onClick={() => setSheet('settings')}><Icon.gear /></button>
+        <span className="topbar-acts">
+          {(T.log.length > 0 || T.comments.length > 0 || T.accounts.length > 1) && <ActivityButton T={T} onOpen={() => setSheet('activity')} />}
+          <button className="icon-btn" type="button" aria-label="Trip settings" onClick={() => setSheet('settings')}><Icon.gear /></button>
+        </span>
       </header>
 
       <section className={`hero ${coverUrl ? 'has-cover' : ''}`}>
@@ -119,6 +125,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
       {sheet === 'settings' && <SettingsSheet T={T} update={update} onClose={() => setSheet('')} onBudget={() => setSheet('budget')} onFund={() => setSheet('fund')} />}
       {sheet === 'budget' && <BudgetSheet T={T} update={update} onClose={() => setSheet('')} />}
       {sheet === 'fund' && <FundSetupSheet T={T} update={update} onClose={() => setSheet('')} />}
+      {sheet === 'activity' && <ActivitySheet T={T} social={snap.social} onClose={() => setSheet('')} onOpenExpense={id => { setEditId(id); setSheet('expense'); }} />}
       {paying && <PaySheet T={T} {...paying} onClose={() => setPaying(null)} onPaid={({ id, ref, proof }) => {
         const { from, to, cents } = paying;
         const pending = needsConfirm(T, to);
@@ -204,10 +211,25 @@ function Converter({ T }: { T: Trip }) {
 function Expenses({ T, onOpen }: { T: Trip; onOpen: (id: string) => void }) {
   const V = T.view;
   const [cat, setCat] = useState<string>('all');
-  const groups = expensesByDay({ ...T, expenses: cat === 'all' ? T.expenses : T.expenses.filter(e => e.category === cat) });
+  const [q, setQ] = useState('');
+  const plain = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const words = plain(q).split(/\s+/).filter(Boolean);
+  const hit = (e: Expense) => {
+    if (!words.length) return true;
+    const hay = plain([e.desc, e.paid, e.split.join(' '), categoryOf(e.category).label, e.items.map(i => i.name).join(' '), e.amt.toFixed(2), String(e.amt),
+      T.comments.filter(c => c.exp === e.id).map(c => c.text).join(' ')].join(' '));
+    return words.every(w => hay.includes(w));
+  };
+  const shown = T.expenses.filter(e => (cat === 'all' || e.category === cat) && hit(e));
+  const groups = expensesByDay({ ...T, expenses: shown });
   if (!T.expenses.length) return <div className="emptybox"><b>No expenses yet</b><span>Tap “Add expense” to log the first one.</span></div>;
   return (
     <section className="stack" style={{ gap: 4 }}>
+      <div className="searchbox">
+        <span aria-hidden="true">🔎</span>
+        <input type="search" placeholder="Search expenses, people, amounts…" aria-label="Search expenses" value={q} onChange={e => setQ(e.target.value)} />
+      </div>
+      {words.length > 0 && <p className="hint" style={{ margin: '2px 4px 6px' }}>{shown.length ? `${shown.length} found · ${money(T, shown.reduce((a, e) => a + conv(T, e.amt, e.cur, V), 0), V)}` : `Nothing matches “${q}”.`}</p>}
       <div className="chips" style={{ flexWrap: 'nowrap', overflowX: 'auto', paddingBottom: 4 }}>
         <button type="button" className="pick" aria-pressed={cat === 'all'} onClick={() => setCat('all')}>All</button>
         {CATEGORIES.filter(c => T.expenses.some(e => e.category === c.id)).map(c => (
@@ -236,7 +258,7 @@ function ExpenseRow({ T, e, onOpen }: { T: Trip; e: Expense; onOpen: (id: string
   return (
     <button type="button" className="item btnlike" onClick={() => onOpen(e.id)}>
       <span className="lead"><CatIcon id={c.id} color={c.color} /></span>
-      <span className="t">{e.desc}{personal ? <span className="tag self">personal</span> : !all ? <span className="tag">{e.split.length} only</span> : null}{e.receipt && <span className="tag soft">receipt</span>}</span>
+      <span className="t">{e.desc}{personal ? <span className="tag self">personal</span> : !all ? <span className="tag">{e.split.length} only</span> : null}{e.mode && e.mode !== 'equal' && !personal && <span className="tag soft">{e.mode === 'items' ? 'by item' : e.mode === 'percent' ? '% split' : e.mode === 'shares' ? 'by shares' : 'uneven'}</span>}{e.receipt && <span className="tag soft">receipt</span>}{T.comments.some(c => c.exp === e.id) && <span className="tag soft">💬 {T.comments.filter(c => c.exp === e.id).length}</span>}</span>
       <span className="s">{e.fromFund ? 'Common fund' : e.paid} paid · {personal ? 'just them' : all ? 'everyone' : e.split.join(', ')}</span>
       <span className="v">{money(T, e.amt, e.cur)}<small>{alt(T, e.amt, e.cur)}</small></span>
     </button>
@@ -347,7 +369,7 @@ function Mine({ T, me, update }: { T: Trip; me: string; update: (fn: (t: Trip) =
                 <div className="item" key={e.id}>
                   <span className="lead"><CatIcon id={c.id} color={c.color} /></span>
                   <span className="t">{e.desc}{solo && <span className="tag self">personal</span>}</span>
-                  <span className="s">{[e.at ? new Date(e.at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) : '', solo ? '' : `share of ${money(T, e.amt, e.cur)} ÷ ${e.split.length}`].filter(Boolean).join(' · ')}</span>
+                  <span className="s">{[e.at ? new Date(e.at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) : '', solo ? '' : e.mode && e.mode !== 'equal' ? `your part of ${money(T, e.amt, e.cur)}` : `share of ${money(T, e.amt, e.cur)} ÷ ${e.split.length}`].filter(Boolean).join(' · ')}</span>
                   <span className="v">{money(T, mine / 100, V)}<small>{alt(T, mine / 100, V)}</small></span>
                 </div>
               );
@@ -362,13 +384,14 @@ function Mine({ T, me, update }: { T: Trip; me: string; update: (fn: (t: Trip) =
 /* ---------- Add / edit expense ---------- */
 function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: string | null; update: (fn: (t: Trip) => void) => void; onClose: () => void; toast: (m: string) => void }) {
   const L = isLocal(T);
-  const { sb, store } = useApp();
+  const { sb, store, snap } = useApp();
   const x = editId ? T.expenses.find(e => e.id === editId) : undefined;
   const [desc, setDesc] = useState(x?.desc ?? '');
   const [amt, setAmt] = useState(x ? String(x.amt) : '');
   const [cur, setCur] = useState(x?.cur ?? (L ? 'PHP' : T.lastCur));
   const [paid, setPaid] = useState(x?.paid ?? (T.members.includes(T.me) ? T.me : T.members[0] || ''));
-  const [split, setSplit] = useState<string[]>(x?.split ?? T.members);
+  const [sp, setSp] = useState<SplitState>(() => ({ mode: x?.mode ?? 'equal', split: x?.split ?? T.members, vals: x?.vals ?? {}, items: x?.items ?? [], extra: x?.extra ?? 0 }));
+  const split = sp.split;
   const [cat, setCat] = useState<CategoryId>(x?.category ?? 'food');
   const [catTouched, setCatTouched] = useState(!!x);
   const [err, setErr] = useState('');
@@ -380,9 +403,26 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
   const [fromFund, setFromFund] = useState(!!(x?.fromFund && T.fund));
   const amtRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!x) amtRef.current?.focus(); }, [x]);
+  const [scan, setScan] = useState<{ p: number } | null>(null);
+  const [found, setFound] = useState<{ items: { name: string; amt: number }[]; service: number } | null>(null);
+  async function scanReceipt(f: File) {
+    setScan({ p: 0 }); setErr(''); setFound(null);
+    try {
+      const { readReceipt } = await import('@/lib/ocr');
+      const r = await readReceipt(f, p => setScan({ p }));
+      if (r.total) { setAmt(String(r.total)); if (sp.mode === 'items') setSp(v => ({ ...v, mode: 'equal' })); }
+      if (r.merchant && !desc.trim()) { setDesc(r.merchant); if (!catTouched) { const g = guessCategory(r.merchant); if (g !== 'other') setCat(g); } }
+      if (r.items.length >= 2) setFound({ items: r.items, service: r.service });
+      if (!r.total && !r.items.length) setErr('Couldn’t find a total on that receipt. Try a sharper, flatter photo, or type it in.');
+      else toast(r.total ? `Read ${money(T, r.total, L ? 'PHP' : cur)} from the receipt. Check it before saving.` : 'Read the receipt. Check the amount.');
+      if (sb && snap.media && !receipt) {
+        try { setReceipt(await uploadImage(sb, mediaPath.receipt(T.id, expId), r.photo)); } catch { /* keep going without the photo */ }
+      }
+    } catch (e) { setErr((e as Error).message?.startsWith('Connect') ? (e as Error).message : 'Couldn’t read that receipt. Try again with good light, or type it in.'); }
+    setScan(null);
+  }
 
-  const a = parseFloat(amt);
-  const each = split.length && a > 0 ? a / split.length : 0;
+  const a = sp.mode === 'items' ? itemsTotal(sp) : parseFloat(amt);
 
   function save(e: React.FormEvent) {
     e.preventDefault();
@@ -390,15 +430,23 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
     if (!T.members.length) return setErr('Add people first (trip settings).');
     if (!(amount > 0)) return setErr('Enter an amount greater than 0.');
     if (!split.length) return setErr('Pick at least one person to split with.');
+    const c = L ? 'PHP' : cur;
+    const prob = splitProblem(sp, amount, c, T);
+    if (prob) return setErr(prob);
     const d = desc.trim() || categoryOf(cat).label;
     const ordered = T.members.filter(m => split.includes(m));
-    const c = L ? 'PHP' : cur;
+    const how = {
+      mode: sp.mode,
+      vals: sp.mode === 'exact' || sp.mode === 'percent' || sp.mode === 'shares' ? Object.fromEntries(ordered.map(m => [m, sp.vals[m] || 0])) : {},
+      items: sp.mode === 'items' ? sp.items.filter(i => i.amt > 0).map(i => ({ ...i, who: i.who.filter(m => ordered.includes(m)) })) : [],
+      extra: sp.mode === 'items' ? sp.extra : 0,
+    };
     update(t => {
       const ff = fromFund && !!t.fund;
       const payer = ff ? t.fund!.holder : paid;
       const at = day ? (x?.at && ymd(x.at) === day ? x.at : (day === todayYmd() && !x ? Date.now() : ymdToMs(day))) : x?.at ?? Date.now();
-      if (x) { const y = t.expenses.find(v => v.id === x.id); if (y) Object.assign(y, { desc: d, amt: amount, cur: c, paid: payer, split: ordered, category: cat, receipt, at, fromFund: ff }); }
-      else t.expenses.push({ id: expId, desc: d, amt: amount, cur: c, paid: payer, split: ordered, at, category: cat, receipt, fromFund: ff });
+      if (x) { const y = t.expenses.find(v => v.id === x.id); if (y) Object.assign(y, { desc: d, amt: amount, cur: c, paid: payer, split: ordered, category: cat, receipt, at, fromFund: ff, ...how }); }
+      else t.expenses.push({ id: expId, desc: d, amt: amount, cur: c, paid: payer, split: ordered, at, category: cat, receipt, fromFund: ff, ...how });
       t.lastCur = c;
     });
     if (!x && T.accounts.length > 1) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'expense', tripId: T.id, itemId: expId });
@@ -409,6 +457,19 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
   return (
     <Sheet title={x ? 'Edit expense' : 'Add expense'} onClose={onClose}>
       <form className="stack" onSubmit={save}>
+        <label className={`scanbtn${scan ? ' busy' : ''}`}>
+          <input type="file" accept="image/*" capture="environment" disabled={!!scan} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void scanReceipt(f); }} />
+          {scan ? <><span className="scan-bar"><i style={{ width: `${Math.round(scan.p * 100)}%` }} /></span><span>Reading receipt… {Math.round(scan.p * 100)}%</span></> : <>📷 <b>Scan receipt</b><small>fills in the amount for you</small></>}
+        </label>
+        {found && (
+          <div className="found">
+            <span>Found <b>{found.items.length} items</b>{found.service ? ' and a service charge' : ''}. Split by who had what?</span>
+            <div className="row" style={{ gap: 6 }}>
+              <button type="button" className="btn sm" onClick={() => { setSp(v => ({ ...v, mode: 'items', items: found.items.map(i => ({ id: newId(), name: i.name, amt: i.amt, who: [] })), extra: found.service })); setFound(null); }}>Split by item</button>
+              <button type="button" className="btn ghost sm" onClick={() => setFound(null)}>No, keep it simple</button>
+            </div>
+          </div>
+        )}
         <div className="amtrow">
           {!L && (
             <div className="seg inline" role="radiogroup" aria-label="Currency">
@@ -417,7 +478,9 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
               ))}
             </div>
           )}
-          <input ref={amtRef} type="number" min="0" step="0.01" inputMode="decimal" placeholder="0" aria-label="Amount" value={amt} onChange={e => setAmt(e.target.value)} />
+          {sp.mode === 'items'
+            ? <input type="text" readOnly aria-label="Amount (total of the items)" value={a ? a.toFixed(2) : ''} placeholder="from items" />
+            : <input ref={amtRef} type="number" min="0" step="0.01" inputMode="decimal" placeholder="0" aria-label="Amount" value={amt} onChange={e => setAmt(e.target.value)} />}
         </div>
         {!L && a > 0 && <p className="hint" style={{ marginTop: -6 }}>{alt(T, a, cur)}</p>}
         <div className="field">
@@ -448,23 +511,11 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
           </div>
         </div>
         {fromFund && T.fund && <p className="hint" style={{ marginTop: -6 }}>Paid from the common fund that {T.fund.holder} holds.</p>}
-        <div className="field">
-          <div className="between"><span className="label">Split between</span>
-            <span className="foot" style={{ gap: 2 }}>
-              <button type="button" className="link" onClick={() => setSplit([paid])}>Just payer</button>
-              <span className="muted">·</span>
-              <button type="button" className="link" onClick={() => setSplit(T.members)}>Everyone</button>
-            </span></div>
-          <div className="chips">
-            {T.members.map(m => (
-              <button key={m} type="button" className="pick" aria-pressed={split.includes(m)} onClick={() => setSplit(s => (s.includes(m) ? s.filter(y => y !== m) : [...s, m]))}>{m}</button>
-            ))}
-          </div>
-          <span className="hint">{each ? `${money(T, each, cur)} each, split between ${split.length}` : split.length ? `${split.length} ${split.length === 1 ? 'person' : 'people'}` : 'Pick at least one person.'}</span>
-        </div>
+        <SplitEditor T={T} s={sp} set={v => { setSp(v); setErr(''); }} amt={a > 0 ? a : 0} cur={L ? 'PHP' : cur} payer={fromFund && T.fund ? T.fund.holder : paid} />
         <ReceiptField T={T} expenseId={expId} value={receipt} onChange={setReceipt} />
         <p className="err" role="alert">{err}</p>
         <button className="btn mango block" type="submit">{x ? 'Save changes' : 'Add expense'}</button>
+        {x && <Comments T={T} expId={x.id} update={update} />}
         {x && (confirmDel ? (
           <div className="foot"><span className="small">Delete this expense?</span>
             <button type="button" className="btn danger sm" onClick={() => { update(t => { t.expenses = t.expenses.filter(e => e.id !== x.id); }); toast('Expense deleted.'); onClose(); }}>Delete</button>
@@ -703,7 +754,11 @@ function RenameSheet({ T, name, update, onClose }: { T: Trip; name: string; upda
     const r = (x: string) => (x === name ? nu : x);
     update(t => {
       t.members = t.members.map(r);
-      t.expenses.forEach(x => { x.paid = r(x.paid); x.split = x.split.map(r); });
+      t.expenses.forEach(x => {
+        x.paid = r(x.paid); x.split = x.split.map(r);
+        x.vals = Object.fromEntries(Object.entries(x.vals).map(([k, v]) => [r(k), v]));
+        x.items.forEach(i => { i.who = i.who.map(r); });
+      });
       t.payments.forEach(p => { p.from = r(p.from); p.to = r(p.to); });
       if (t.fund) t.fund.holder = r(t.fund.holder);
       t.flights.forEach(f => { f.who = f.who.map(r); });
