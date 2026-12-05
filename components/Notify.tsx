@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useApp } from '@/app/providers';
-import { disablePush, enablePush, pushReady, pushState, resave, sendTest } from '@/lib/push';
+import { disablePush, enablePush, pushReady, pushState, resave } from '@/lib/push';
 import { platform } from './InstallPrompt';
 
 function usePush() {
@@ -44,12 +44,6 @@ export function NotifyCard() {
         {can && <button type="button" role="switch" aria-checked={state === 'on'} aria-label="Notifications" className="switch" disabled={busy} onClick={flip}><i /></button>}
       </div>
       <div className="notify-links">
-        {state === 'on' && <button type="button" className="link" disabled={busy} onClick={async () => {
-          if (!sb) return;
-          setBusy(true);
-          try { await sendTest(sb); toast('Test sent. It should pop up in a few seconds.'); } catch (e) { toast((e as Error).message); }
-          setBusy(false);
-        }}>Send a test</button>}
         <button type="button" className="link" onClick={() => setInfo(v => !v)}>{info ? 'Hide' : 'What you’ll get'}</button>
       </div>
       {info && <ul className="notify-list">{WHAT.map(w => <li key={w}>{w}</li>)}</ul>}
