@@ -8,7 +8,6 @@ import { abroadCount, countryVisits } from '@/lib/travel';
 import { passportState } from '@/lib/profile';
 import { Icon } from '@/components/ui';
 import Avatar from '@/components/Avatar';
-import { NewBadgeToast } from '@/components/Badges';
 import { NotifyNudge } from '@/components/Notify';
 import { useSignedUrl } from '@/lib/media';
 import { flightCode, airlineBy } from '@/lib/flights';
@@ -106,7 +105,6 @@ export default function HomePage() {
         </Link>
       )}
 
-      <NewBadgeToast />
       <NotifyNudge />
       <Countdown list={list} />
 

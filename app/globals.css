@@ -760,23 +760,6 @@ div.fl-main { cursor: default; }
 .sg-wait { font-size: 13px; color: color-mix(in srgb, var(--mango) 45%, var(--ink)); background: color-mix(in srgb, var(--mango) 12%, var(--surface)); border-radius: 10px; padding: 8px 10px; }
 .dot-new { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--owe); margin-left: 4px; vertical-align: 2px; }
 
-/* ---------- Badges ---------- */
-.badges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
-.badge { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; padding: 12px 6px 10px; border-radius: 16px; background: color-mix(in srgb, var(--ink) 4%, var(--surface)); }
-.badge .medal { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; background: color-mix(in srgb, var(--ink) 8%, var(--surface)); filter: grayscale(1); opacity: .45; margin-bottom: 4px; }
-.badge.got .medal { filter: none; opacity: 1; background: radial-gradient(circle at 35% 30%, #fff6d6, var(--mango) 70%); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mango) 35%, transparent), 0 4px 10px rgba(0, 0, 0, .12); }
-.badge b { font-size: 12.5px; line-height: 1.2; }
-.badge small { font-size: 11px; color: var(--muted); line-height: 1.25; }
-.badge:not(.got) b { color: var(--muted); }
-.bprog { width: 70%; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: 3px; }
-.bprog i { display: block; height: 100%; background: var(--pine); }
-.badge-pop { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 16px; border: 0; border-radius: 20px; text-align: left; font: inherit; cursor: pointer;
-  background: linear-gradient(120deg, color-mix(in srgb, var(--mango) 35%, var(--surface)), var(--surface)); box-shadow: var(--shadow); color: var(--ink); animation: pop .5s cubic-bezier(.2, 1.4, .4, 1); }
-.badge-pop .medal { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; background: radial-gradient(circle at 35% 30%, #fff6d6, var(--mango) 70%); flex: 0 0 auto; }
-.badge-pop small { display: block; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--pine); }
-.badge-pop b { display: block; font-family: var(--f-display); font-size: 18px; }
-.badge-pop span span { font-size: 13px; color: var(--muted); }
-@keyframes pop { from { transform: scale(.8); opacity: 0; } }
 .wx { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 10px; border-radius: 10px; background: color-mix(in srgb, #3b82f6 8%, var(--surface)); font-size: 13.5px; }
 .wx-i { font-size: 20px; line-height: 1; }
 .wx .lo { color: var(--muted); }

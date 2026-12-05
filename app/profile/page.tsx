@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { InstallRow } from '@/components/InstallPrompt';
-import { BadgesCard } from '@/components/Badges';
 import { NotifyCard } from '@/components/Notify';
 import { useApp, useFirstName, useRequireUser } from '../providers';
 import { countryName, flag } from '@/lib/countries';
@@ -87,7 +86,6 @@ export default function ProfilePage() {
         <div className="stat"><span className="k">Total spent</span><span className="v sm">{peso(trips.reduce((s, t) => s + tripTotalPHP(t), 0)).replace(/\.\d\d$/, '')}</span><small>all trips</small></div>
       </div>
 
-      <BadgesCard />
       <NotifyCard />
 
       <section className="card">
