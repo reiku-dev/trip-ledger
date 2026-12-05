@@ -973,3 +973,37 @@ span.fbody { cursor: default; }
 .stop > .link { align-self: flex-end; font-size: 13px; margin-top: -2px; }
 fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 fieldset.plain:disabled { opacity: .75; }
+
+/* ---------- Installments ---------- */
+.instbox { border: 1px dashed color-mix(in srgb, var(--pine) 35%, var(--line)); border-radius: 16px; padding: 12px 14px; display: grid; gap: 12px; }
+.instbox.on { border-style: solid; background: color-mix(in srgb, var(--pine) 5%, var(--surface)); }
+.instbox-toggle { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+.instbox-toggle input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--pine); flex: none; }
+.instbox-toggle span { display: grid; gap: 2px; }
+.instbox-toggle small { color: var(--muted); font-size: 13px; line-height: 1.35; }
+.instbox .field { margin: 0; }
+.inst-preview { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.inst-preview p { margin: 0; }
+.inst-preview .hint { margin-top: 4px; }
+.inst-card { display: grid; gap: 14px; }
+.inst { display: grid; gap: 10px; }
+.inst + .inst { border-top: 1px solid var(--line); padding-top: 14px; }
+.inst-h { all: unset; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.inst-h > span:first-child { display: grid; gap: 2px; min-width: 0; }
+.inst-h small { color: var(--muted); font-size: 13px; }
+.inst-sum { text-align: right; font-weight: 700; display: grid; white-space: nowrap; }
+.inst-sum small { font-weight: 400; }
+.inst-rows { display: grid; gap: 8px; }
+.inst-row { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.inst-row.me { background: color-mix(in srgb, var(--mango) 10%, var(--surface)); }
+.inst-row.late { box-shadow: inset 3px 0 0 var(--owe); }
+.inst-who { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.inst-who b { display: inline-flex; gap: 6px; align-items: center; }
+.inst-dots { display: inline-flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.inst-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+.inst-dots i.on { background: var(--pine); }
+.inst-dots i.late { background: var(--owe); }
+.inst-next { display: grid; gap: 6px; font-size: 14px; }
+.inst-next small { color: var(--muted); }
+.inst-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.inst-note { font-size: 13px; color: var(--muted); display: grid; gap: 2px; }

@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useApp } from '@/app/providers';
 import {
   alt, backupText, conv, balances, categoryTotals, curName, expensesByDay, grandTotal, isLocal, money, myStats, newId, otherCur,
-  settle, needsConfirm, toConfirm, canEditExpense, canEditPayment, isOwnerOf, summaryText, symOf, todayYmd, tripCountries, tripCurs, rateOf, tripDates, tripDayList, tripDays, ymd, ymdToMs, type Expense, type Trip,
+  settle, needsConfirm, toConfirm, canEditExpense, canEditPayment, isOwnerOf, summaryText, symOf, todayYmd, tripCountries, tripCurs, rateOf, tripDates, tripDayList, tripDays, ymd, ymdToMs, type Expense, type Installments, type Trip,
 } from '@/lib/ledger';
 import { CATEGORIES, categoryOf, guessCategory, type CategoryId } from '@/lib/categories';
 import { countryName, flag, provinceName } from '@/lib/countries';
@@ -23,7 +23,7 @@ import { mediaPath, uploadImage } from '@/lib/media';
 import { ActivityButton, ActivitySheet, Comments } from './Activity';
 import { SplitEditor, itemsTotal, splitProblem, type SplitState } from './Split';
 import { BudgetCard, BudgetSheet, ChecklistCard, Confetti, CoverField, PaySheet, PlacesField, ReceiptField, useCoverUrl } from './TripExtras';
-import type { PayInfo } from '@/lib/ledger';
+import { InstallmentFields, InstallmentsCard, InstNote, type PayReq } from './Installments';
 
 const SYNC_TEXT: Record<string, string> = { idle: '', saving: 'Saving…', saved: 'Saved', offline: 'Offline · will sync', error: 'Not saved' };
 type Tab = 'overview' | 'days' | 'expenses' | 'settle' | 'me';
@@ -35,7 +35,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
   const V = T.view;
   const [tab, setTab] = useState<Tab>('overview');
   const [sheet, setSheet] = useState<'' | 'expense' | 'settings' | 'payment' | 'budget' | 'fund' | 'activity'>('');
-  const [paying, setPaying] = useState<{ from: string; to: string; cents: number; pay: PayInfo } | null>(null);
+  const [paying, setPaying] = useState<PayReq | null>(null);
   const [fire, setFire] = useState(0);
   const coverUrl = useCoverUrl(trip);
   const [editId, setEditId] = useState<string | null>(null);
@@ -101,6 +101,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
 
       {tab === 'overview' && (
         <div className="ov-grid">
+          <InstallmentsCard T={T} update={update} onPay={setPaying} onOpen={id => { setEditId(id); setSheet('expense'); }} />
           <FlightsCard T={T} update={update} quiet={isLocal(T)} />
           <BudgetCard T={T} onEdit={() => setSheet('budget')} />
           <FundCard T={T} update={update} onSetup={() => setSheet('fund')} />
@@ -115,7 +116,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
       )}
       {tab === 'days' && <div className="days-grid"><DaysTab T={T} update={update} onSettings={() => setSheet('settings')} /></div>}
       {tab === 'expenses' && <Expenses T={T} onOpen={id => { setEditId(id); setSheet('expense'); }} />}
-      {tab === 'settle' && <div className="two-grid"><Settle T={T} update={update} onRecord={() => setSheet('payment')} onPay={setPaying} /></div>}
+      {tab === 'settle' && <div className="two-grid"><InstallmentsCard T={T} update={update} onPay={setPaying} onOpen={id => { setEditId(id); setSheet('expense'); }} /><Settle T={T} update={update} onRecord={() => setSheet('payment')} onPay={setPaying} /></div>}
       {tab === 'me' && <div className="two-grid"><Mine T={T} me={me} update={update} /></div>}
 
       <div style={{ height: 70 }} />
@@ -128,9 +129,9 @@ export default function TripLedger({ trip }: { trip: Trip }) {
       {sheet === 'fund' && <FundSetupSheet T={T} update={update} onClose={() => setSheet('')} />}
       {sheet === 'activity' && <ActivitySheet T={T} social={snap.social} onClose={() => setSheet('')} onOpenExpense={id => { setEditId(id); setSheet('expense'); }} />}
       {paying && <PaySheet T={T} {...paying} onClose={() => setPaying(null)} onPaid={({ id, ref, proof }) => {
-        const { from, to, cents } = paying;
+        const { from, to, cents, cur, forId } = paying;
         const pending = needsConfirm(T, to);
-        update(x => { x.payments.push({ id, from, to, amt: cents / 100, cur: V, at: Date.now(), fund: false, pending, ref, proof, by: T.me }); });
+        update(x => { x.payments.push({ id, from, to, amt: cents / 100, cur: cur ?? V, at: Date.now(), fund: false, pending, ref, proof, by: T.me, for: forId ?? '' }); });
         if (pending) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'payment-pending', tripId: T.id, itemId: id });
         toast(pending ? `Sent to ${to} to confirm.` : `Recorded: ${from} paid ${to}.`);
       }} />}
@@ -274,7 +275,7 @@ function ExpenseRow({ T, e, onOpen }: { T: Trip; e: Expense; onOpen: (id: string
 }
 
 /* ---------- Settle up ---------- */
-function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip) => void) => void; onRecord: () => void; onPay: (p: { from: string; to: string; cents: number; pay: PayInfo }) => void }) {
+function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip) => void) => void; onRecord: () => void; onPay: (p: PayReq) => void }) {
   const V = T.view;
   const { toast, sb, store, user } = useApp();
   const t = settle(T);
@@ -306,6 +307,7 @@ function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip
                           <span className="who">{f}{f === me && <span className="tag soft">you</span>}</span>
                           <span className="v">{money(T, c / 100, V)}{!isLocal(T) && <small>{alt(T, c / 100, V)}</small>}</span>
                         </div>
+                        <InstNote T={T} from={f} to={to} />
                         {(() => { const pp = T.payments.filter(p => p.pending && p.from === f && p.to === to); return pp.length ? (
                           <div className="sg-wait">⏳ {money(T, pp.reduce((s2, p) => s2 + conv(T, p.amt, p.cur, V), 0), V)} sent · waiting for {to === me ? 'you' : to} to confirm</div>
                         ) : null; })()}
@@ -313,7 +315,7 @@ function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip
                           {pay && <button type="button" className="btn mango sm" onClick={() => onPay({ from: f, to, cents: c, pay })}>Pay via GCash</button>}
                           <button type="button" className="btn soft sm" onClick={() => {
                             const pending = needsConfirm(T, to), pid = newId();
-                            update(x => { x.payments.push({ id: pid, from: f, to, amt: c / 100, cur: V, at: Date.now(), fund: false, pending, ref: '', proof: '', by: T.me }); });
+                            update(x => { x.payments.push({ id: pid, from: f, to, amt: c / 100, cur: V, at: Date.now(), fund: false, pending, ref: '', proof: '', by: T.me, for: '' }); });
                             if (pending) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'payment-pending', tripId: T.id, itemId: pid });
                             toast(pending ? `Waiting for ${to} to confirm.` : `Recorded: ${f} paid ${to}.`);
                           }}>✓ Mark paid</button>
@@ -410,6 +412,7 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
   const dayList = tripDayList(T);
   const [day, setDay] = useState(() => (x?.at ? ymd(x.at) : dayList.includes(todayYmd()) || !dayList.length ? todayYmd() : dayList[0]));
   const [fromFund, setFromFund] = useState(!!(x?.fromFund && T.fund));
+  const [inst, setInst] = useState<Installments | null>(x?.inst ?? null);
   const amtRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!x) amtRef.current?.focus(); }, [x]);
   const [scan, setScan] = useState<{ p: number } | null>(null);
@@ -450,12 +453,13 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
       items: sp.mode === 'items' ? sp.items.filter(i => i.amt > 0).map(i => ({ ...i, who: i.who.filter(m => ordered.includes(m)) })) : [],
       extra: sp.mode === 'items' ? sp.extra : 0,
     };
+    const plan = fromFund || !ordered.some(m => m !== paid) ? null : inst;
     update(t => {
       const ff = fromFund && !!t.fund;
       const payer = ff ? t.fund!.holder : paid;
       const at = day ? (x?.at && ymd(x.at) === day ? x.at : (day === todayYmd() && !x ? Date.now() : ymdToMs(day))) : x?.at ?? Date.now();
-      if (x) { const y = t.expenses.find(v => v.id === x.id); if (y) Object.assign(y, { desc: d, amt: amount, cur: c, paid: payer, split: ordered, category: cat, receipt, at, fromFund: ff, ...how }); }
-      else t.expenses.push({ id: expId, desc: d, amt: amount, cur: c, paid: payer, split: ordered, at, category: cat, receipt, fromFund: ff, by: T.me, ...how });
+      if (x) { const y = t.expenses.find(v => v.id === x.id); if (y) Object.assign(y, { desc: d, amt: amount, cur: c, paid: payer, split: ordered, category: cat, receipt, at, fromFund: ff, inst: plan, ...how }); }
+      else t.expenses.push({ id: expId, desc: d, amt: amount, cur: c, paid: payer, split: ordered, at, category: cat, receipt, fromFund: ff, by: T.me, inst: plan, ...how });
       t.lastCur = c;
     });
     if (!x && T.accounts.length > 1) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'expense', tripId: T.id, itemId: expId });
@@ -525,6 +529,8 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
         </div>
         {fromFund && T.fund && <p className="hint" style={{ marginTop: -6 }}>Paid from the common fund that {T.fund.holder} holds.</p>}
         <SplitEditor T={T} s={sp} set={v => { setSp(v); setErr(''); }} amt={a > 0 ? a : 0} cur={L ? 'PHP' : cur} payer={fromFund && T.fund ? T.fund.holder : paid} />
+        {!fromFund && <InstallmentFields T={T} value={inst} onChange={setInst} amt={a > 0 ? a : 0} cur={L ? 'PHP' : cur} payer={paid}
+          draft={{ id: expId, desc, amt: a > 0 ? a : 0, cur: L ? 'PHP' : cur, paid, split: T.members.filter(m => split.includes(m)), at: null, category: cat, receipt: '', fromFund: false, by: '', inst, mode: sp.mode, vals: sp.vals, items: sp.items, extra: sp.extra }} />}
         <ReceiptField T={T} expenseId={expId} value={receipt} onChange={setReceipt} />
         <p className="err" role="alert">{err}</p>
         {!ro && <button className="btn mango block" type="submit">{x ? 'Save changes' : 'Add expense'}</button>}
@@ -554,7 +560,7 @@ function PaymentSheet({ T, update, onClose }: { T: Trip; update: (fn: (t: Trip) 
     if (from === to) return setErr('Pick two different people.');
     if (!(a > 0)) return setErr('Enter an amount greater than 0.');
     const pid = newId(), pending = needsConfirm(T, to);
-    update(t => { t.payments.push({ id: pid, from, to, amt: a, cur: isLocal(T) ? 'PHP' : cur, at: Date.now(), fund: false, pending, ref: '', proof: '', by: T.me }); });
+    update(t => { t.payments.push({ id: pid, from, to, amt: a, cur: isLocal(T) ? 'PHP' : cur, at: Date.now(), fund: false, pending, ref: '', proof: '', by: T.me, for: '' }); });
     if (pending) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'payment-pending', tripId: T.id, itemId: pid });
     onClose();
   }

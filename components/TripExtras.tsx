@@ -196,12 +196,12 @@ export function CoverField({ T, update }: { T: Trip; update: Update }) {
 }
 
 /* ---------- GCash pay sheet ---------- */
-export function PaySheet({ T, from, to, cents, pay, onPaid, onClose }: {
-  T: Trip; from: string; to: string; cents: number; pay: PayInfo; onPaid: (p: { id: string; ref: string; proof: string }) => void; onClose: () => void;
+export function PaySheet({ T, from, to, cents, pay, cur, onPaid, onClose }: {
+  T: Trip; from: string; to: string; cents: number; pay: PayInfo; cur?: string; forId?: string; onPaid: (p: { id: string; ref: string; proof: string }) => void; onClose: () => void;
 }) {
   const { sb, snap, toast } = useApp();
   const qr = useSignedUrl(sb, pay.qr);
-  const V = T.view;
+  const V = cur ?? T.view;
   const pesos = conv(T, cents / 100, V, 'PHP');
   const confirm = needsConfirm(T, to);
   const [step, setStep] = useState<'pay' | 'proof'>('pay');

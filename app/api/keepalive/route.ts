@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from '@/lib/supabase/client';
 import { pushConfig, sendTo } from '@/lib/push-server';
+import { instRows, money, normalize } from '@/lib/ledger';
 
 type TripData = { name?: string; countryCode?: string; members?: string[]; flights?: Fl[] };
 type Fl = { airline?: string; number?: string; from?: string; to?: string; date?: string; dep?: string; terminal?: string; who?: string[] };
@@ -31,6 +32,40 @@ async function flightReminders() {
   return n;
 }
 
+/** Remind people the day before an installment is due, and once more when it's 3 days late. */
+async function installmentReminders() {
+  const cfg = pushConfig();
+  if (!cfg) return 0;
+  const manila = (days: number) => new Date(Date.now() + 8 * 36e5 + days * 864e5).toISOString().slice(0, 10);
+  const today = manila(0), tomorrow = manila(1), late3 = manila(-3);
+  const { data: hits } = await cfg.admin.from('trip_items').select('trip_id').eq('kind', 'expense').not('data->inst', 'is', null).limit(2000);
+  let n = 0;
+  for (const tripId of [...new Set((hits ?? []).map(h => h.trip_id as string))]) {
+    const [{ data: row }, { data: items }, { data: ms }] = await Promise.all([
+      cfg.admin.from('trips').select('id, data').eq('id', tripId).maybeSingle(),
+      cfg.admin.from('trip_items').select('kind, data').eq('trip_id', tripId).in('kind', ['expense', 'payment']),
+      cfg.admin.from('trip_members').select('user_id, member_name').eq('trip_id', tripId),
+    ]);
+    if (!row) continue;
+    const d = (row.data || {}) as Record<string, unknown>;
+    const T = normalize({ ...d, id: tripId, expenses: (items ?? []).filter(i => i.kind === 'expense').map(i => i.data), payments: (items ?? []).filter(i => i.kind === 'payment').map(i => i.data) });
+    for (const e of T.expenses.filter(x => x.inst)) {
+      for (const r of instRows(T, e, today)) {
+        if (!r.next || r.waiting > 0 || (r.next.due !== tomorrow && r.next.due !== late3)) continue;
+        const ids = (ms ?? []).filter(m => m.member_name === r.who).map(m => m.user_id);
+        if (!ids.length) continue;
+        const late = r.next.due === late3;
+        n += await sendTo(cfg.admin, ids, {
+          title: late ? `Installment overdue: ${e.desc}` : `Installment due tomorrow: ${e.desc}`,
+          body: `${money(T, r.next.amt / 100, e.cur)} to ${e.paid} · payment ${r.next.k + 1} of ${r.parts.length}${late ? ', was due 3 days ago' : ''}. Tap to pay.`,
+          url: `/trip?id=${encodeURIComponent(tripId)}`, tag: `inst-${tripId}-${e.id}-${r.next.k}`,
+        });
+      }
+    }
+  }
+  return n;
+}
+
 // Called once a day by Vercel Cron (see vercel.json) so the Supabase free-plan
 // project sees regular database activity and isn't paused for inactivity.
 // The query runs as an anonymous visitor, so Row Level Security returns no rows: it reads nothing private.
@@ -49,5 +84,6 @@ export async function GET(request: Request) {
   const ms = Date.now() - started;
   if (error) return NextResponse.json({ ok: false, error: error.message, ms }, { status: 502 });
   const flights = await flightReminders().catch(() => -1);
-  return NextResponse.json({ ok: true, ms, flights, at: new Date().toISOString() });
+  const installments = await installmentReminders().catch(() => -1);
+  return NextResponse.json({ ok: true, ms, flights, installments, at: new Date().toISOString() });
 }

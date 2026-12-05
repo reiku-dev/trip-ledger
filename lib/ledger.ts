@@ -19,7 +19,12 @@ export interface Expense {
   vals: Record<string, number>; // exact: amount each (expense currency) · percent: % each · shares: share count each
   items: BillItem[]; // by item: what each person had
   extra: number; // by item: service charge, tax or tip on top of the items (expense currency)
+  /** Paid back to `paid` in installments (e.g. a booking paid monthly). null = pay back any time. */
+  inst: Installments | null;
 }
+/** A schedule for paying back an expense: `n` payments, every month / 2 weeks / week, the first one due on `first`. */
+export interface Installments { n: number; every: InstEvery; first: string }
+export type InstEvery = 'month' | '2weeks' | 'week';
 /** A comment on an expense. Saved as its own row, so two people commenting at once don't clash. */
 export interface Comment { id: string; exp: string; by: string; text: string; at: number }
 /** One line of the trip's activity feed. */
@@ -39,6 +44,7 @@ export interface Payment {
   ref: string; // GCash or bank reference number
   proof: string; // storage path of a screenshot of the transfer
   by: string; // who recorded it
+  for: string; // id of the expense this pays an installment of; '' = a general payment
 }
 
 /** An account that can open a shared trip. */
@@ -162,6 +168,7 @@ export function normalize(raw: any): Trip {
         receipt: typeof e.receipt === 'string' ? e.receipt : '',
         fromFund: !!e.fromFund,
         by: typeof e.by === 'string' ? e.by.slice(0, 40) : '',
+        inst: normInst(e.inst),
         ...splitFields(e, members),
       })),
     payments: (Array.isArray(t.payments) ? t.payments : [])
@@ -178,6 +185,7 @@ export function normalize(raw: any): Trip {
         ref: String(p.ref || '').trim().slice(0, 40),
         proof: typeof p.proof === 'string' ? p.proof : '',
         by: typeof p.by === 'string' ? p.by.slice(0, 40) : '',
+        for: typeof p.for === 'string' ? p.for.slice(0, 40) : '',
       })),
     budget: pos(t.budget) ?? 0,
     budgetCur: pickCur(t.budgetCur),
@@ -588,3 +596,81 @@ export const isOwnerOf = (T: Trip, userId: string | undefined) => !T.ownerId || 
 /** The owner, whoever added it, or whoever paid can change or delete an expense. Older ones (no "by") are open to all. */
 export const canEditExpense = (T: Trip, e: Expense, userId: string | undefined) => isOwnerOf(T, userId) || !e.by || e.by === T.me || e.paid === T.me;
 export const canEditPayment = (T: Trip, p: Payment, userId: string | undefined) => isOwnerOf(T, userId) || !p.by || [p.by, p.from, p.to].includes(T.me);
+
+/* ---------- installments ---------- */
+const EVERY: InstEvery[] = ['month', '2weeks', 'week'];
+export const EVERY_LABEL: Record<InstEvery, string> = { month: 'Monthly', '2weeks': 'Every 2 weeks', week: 'Weekly' };
+export function normInst(v: unknown): Installments | null {
+  const i = v as Partial<Installments> | null;
+  if (!i || typeof i !== 'object') return null;
+  const n = Math.round(Number(i.n));
+  if (!(n >= 2 && n <= 36) || !EVERY.includes(i.every as InstEvery) || !/^\d{4}-\d{2}-\d{2}$/.test(String(i.first))) return null;
+  return { n, every: i.every as InstEvery, first: String(i.first) };
+}
+
+/** Due date of payment number k (0 = the first). Monthly keeps the same day, or the month's last day if shorter. */
+export function instDue(i: Installments, k: number): string {
+  const [y, m, d] = i.first.split('-').map(Number);
+  if (i.every === 'month') {
+    const last = new Date(y, m + k, 0).getDate(); // day 0 of the next month = last day of this one
+    return ymd(new Date(y, m - 1 + k, Math.min(d, last), 12).getTime());
+  }
+  return ymd(new Date(y, m - 1, d + k * (i.every === 'week' ? 7 : 14), 12).getTime());
+}
+
+/** Split `c` cents into n payments; the first ones take the extra cent. */
+export function instParts(c: number, n: number) {
+  const base = Math.floor(c / n), rem = c - base * n;
+  return Array.from({ length: n }, (_, k) => base + (k < rem ? 1 : 0));
+}
+
+/** One person's installments for an expense. Amounts are in cents of the expense's currency. */
+export interface InstRow {
+  who: string;
+  share: number; // their whole part
+  parts: { due: string; amt: number }[];
+  paid: number; // confirmed so far
+  waiting: number; // sent, not yet confirmed
+  done: number; // how many payments are fully covered
+  next: { k: number; due: string; amt: number } | null; // what's left of the next payment
+  late: boolean;
+  settled: boolean; // all paid, including by an ordinary "Mark paid"
+}
+
+/** Everyone's installments for an expense that is being paid back in installments. */
+export function instRows(T: Trip, e: Expense, today = todayYmd()): InstRow[] {
+  if (!e.inst) return [];
+  const total = Math.round(e.amt * 100);
+  const sh = e.mode === 'equal' || !e.mode ? shares(total, e.split) : weighted(total, weightsOf(e));
+  const owes = settle(T);
+  const inE = (p: Payment) => Math.round(conv(T, p.amt, p.cur, e.cur) * 100);
+  return e.split.filter(m => m !== e.paid && (sh[m] || 0) > 0 && T.members.includes(m)).map(who => {
+    const share = sh[who];
+    const amts = instParts(share, e.inst!.n);
+    const parts = amts.map((amt, k) => ({ due: instDue(e.inst!, k), amt }));
+    const mine = T.payments.filter(p => p.for === e.id && p.from === who && p.to === e.paid);
+    // Paid off another way (an ordinary "Mark paid"): they owe the payer nothing now and have paid them something.
+    // Owing nothing only because the payer owes them more elsewhere doesn't count as paid.
+    const settled = !owes.some(([f, t]) => f === who && t === e.paid) && T.payments.some(p => !p.pending && p.from === who && p.to === e.paid);
+    const paid = settled ? share : Math.min(share, mine.filter(p => !p.pending).reduce((a, p) => a + inE(p), 0));
+    const waiting = settled ? 0 : mine.filter(p => p.pending).reduce((a, p) => a + inE(p), 0);
+    let cum = 0, done = 0, next: InstRow['next'] = null;
+    for (let k = 0; k < parts.length; k++) {
+      cum += parts[k].amt;
+      if (cum <= paid) { done++; continue; }
+      next = { k, due: parts[k].due, amt: cum - paid };
+      break;
+    }
+    return { who, share, parts, paid, waiting, done, next, late: !!next && next.due < today, settled: settled || !next };
+  });
+}
+
+/** Expenses being paid back in installments that still have something left, the soonest due first. */
+export function openInstallments(T: Trip) {
+  return T.expenses.filter(e => e.inst)
+    .map(e => ({ e, rows: instRows(T, e) }))
+    .sort((a, b) => {
+      const n = (x: InstRow[]) => x.filter(r => r.next).map(r => r.next!.due).sort()[0] ?? '9999';
+      return n(a.rows).localeCompare(n(b.rows));
+    });
+}
