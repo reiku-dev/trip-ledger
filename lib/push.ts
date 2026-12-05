@@ -50,12 +50,26 @@ type Event = { event: 'expense' | 'payment-pending' | 'payment-confirmed' | 'bud
 
 /** Ask the server to send a sample notification to this account's phones. */
 export async function sendTest(sb: SupabaseClient) {
+  await resave(sb).catch(() => {});
   const { data } = await sb.auth.getSession();
   const r = await fetch('/api/push', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token || ''}` }, body: JSON.stringify({ event: 'test' }) });
-  if (r.status === 501) throw new Error('The server keys aren’t set in Vercel yet (VAPID_PRIVATE_KEY and SUPABASE_SERVICE_ROLE_KEY), or it needs a redeploy.');
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error('Couldn’t send the test. Try again in a minute.');
-  if (!j.sent) throw new Error('Sent, but no phone was found. Turn notifications off and on again on this phone.');
+  if (r.status === 501) throw new Error('VAPID_PRIVATE_KEY or SUPABASE_SERVICE_ROLE_KEY is missing in Vercel, or it needs a redeploy.');
+  if (j.error === 'bad_keys') throw new Error(`The notification keys in Vercel don’t match: ${j.detail}`);
+  if (!r.ok) throw new Error(`Couldn’t send the test (error ${r.status}).`);
+  if (j.dbError) throw new Error(`The server couldn’t read saved phones: ${j.dbError}. Check SUPABASE_SERVICE_ROLE_KEY in Vercel (use the service_role / secret key, not the anon key).`);
+  if (!j.found) throw new Error('The server found no saved phone for you. This usually means SUPABASE_SERVICE_ROLE_KEY in Vercel is the anon/publishable key instead of the service_role / secret key.');
+  if (!j.sent) throw new Error(`The phone was found, but sending failed: ${j.errors?.[0] || 'unknown error'}. If it says 403, the VAPID keys in Vercel aren’t a matching pair.`);
+}
+
+/** Save this phone's push address again (e.g. after it was saved before 0007 ran). */
+export async function resave(sb: SupabaseClient) {
+  if (!pushSupported() || Notification.permission !== 'granted') return;
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = await reg?.pushManager.getSubscription();
+  if (!sub) return;
+  const j = sub.toJSON();
+  await sb.from('push_subs').upsert({ endpoint: sub.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth }, { onConflict: 'endpoint' });
 }
 
 /** Tell the trip's other people. Waits for the change to reach the server first; never throws. */

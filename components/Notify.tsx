@@ -2,12 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { useApp } from '@/app/providers';
-import { disablePush, enablePush, pushReady, pushState, sendTest } from '@/lib/push';
+import { disablePush, enablePush, pushReady, pushState, resave, sendTest } from '@/lib/push';
 import { platform } from './InstallPrompt';
 
 function usePush() {
+  const { sb } = useApp();
   const [state, setState] = useState<'on' | 'off' | 'blocked' | 'unsupported' | ''>('');
-  useEffect(() => { pushState().then(setState).catch(() => setState('unsupported')); }, []);
+  useEffect(() => {
+    pushState().then(st => { setState(st); if (st === 'on' && sb) void resave(sb).catch(() => {}); }).catch(() => setState('unsupported'));
+  }, [sb]);
   return [state, setState] as const;
 }
 

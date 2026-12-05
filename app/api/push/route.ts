@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { amount, pushConfig, sendTo } from '@/lib/push-server';
+import { amount, pushConfig, sendReport, sendTo } from '@/lib/push-server';
 
 // Called by the app right after something happens on a trip. The message is built here from
 // what's saved in the database, so a phone can only trigger true notifications for its own trips.
@@ -8,7 +8,8 @@ export const dynamic = 'force-dynamic';
 type Body = { event: 'expense' | 'payment-pending' | 'payment-confirmed' | 'buddy-added' | 'test'; tripId: string; itemId?: string; userId?: string };
 
 export async function POST(req: Request) {
-  const cfg = pushConfig();
+  let cfg: ReturnType<typeof pushConfig>;
+  try { cfg = pushConfig(); } catch (e) { return NextResponse.json({ ok: false, error: 'bad_keys', detail: (e as Error).message }, { status: 500 }); }
   if (!cfg) return NextResponse.json({ ok: false, error: 'not_configured' }, { status: 501 });
   const { admin } = cfg;
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -18,8 +19,8 @@ export async function POST(req: Request) {
   const b = (await req.json().catch(() => null)) as Body | null;
   if (b?.event === 'test') {
     // A sample notification to your own phones, so you can see what they look like.
-    const sent = await sendTo(admin, [me], { title: 'TAIWAN TRIP', body: 'Ronna added Bubble tea · ₱180 (this is a test notification)', url: '/profile', tag: 'test' });
-    return NextResponse.json({ ok: true, sent });
+    const r = await sendReport(admin, [me], { title: 'TAIWAN TRIP', body: 'Ronna added Bubble tea · ₱180 (this is a test notification)', url: '/profile', tag: 'test' });
+    return NextResponse.json({ ok: true, ...r });
   }
   if (!b?.tripId || !b.event) return NextResponse.json({ ok: false }, { status: 400 });
 
