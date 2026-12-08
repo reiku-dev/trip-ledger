@@ -35,3 +35,11 @@ describe('travel forms', () => {
     expect(formsFor(['PH'], 'US').map(f => f.url)).toEqual(['https://etravel.gov.ph']);
   });
 });
+
+import { noFormCountries } from '../lib/arrival';
+describe('more forms', () => {
+  it('Vietnam, China and Maldives have forms; others are listed as none known', () => {
+    expect(formsFor(['VN', 'CN', 'MV'], 'PH').map(f => f.code)).toEqual(['PH', 'VN', 'CN', 'MV']);
+    expect(noFormCountries(['HK', 'FR', 'US', 'JP'], 'PH')).toEqual(['HK', 'FR', 'US']);
+  });
+});

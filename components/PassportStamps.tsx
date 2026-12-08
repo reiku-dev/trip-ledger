@@ -26,7 +26,26 @@ const STYLES: Record<string, Style> = {
   KH: { shape: 'oct', ink: '#1f3f8f', local: 'កម្ពុជា', name: 'CAMBODIA', word: 'ARRIVAL' },
   US: { shape: 'rect', ink: '#1b2b4a', name: 'U.S. CBP', word: 'ADMITTED', extra: 'CLASS B-2' },
   GB: { shape: 'rect', ink: '#3a3a3a', name: 'UNITED KINGDOM', word: 'LEAVE TO ENTER', extra: 'FOR SIX MONTHS' },
+  BN: { shape: 'circle', ink: '#9a6a12', local: 'MASUK', name: 'BRUNEI', word: 'IMIGRESEN' },
+  LA: { shape: 'oval', ink: '#1f3f8f', name: 'LAO P.D.R.', word: 'ARRIVAL' },
+  MM: { shape: 'circle', ink: '#9a2a2a', name: 'MYANMAR', word: 'ARRIVAL' },
+  MV: { shape: 'oval', ink: '#0f6e7a', name: 'MALDIVES', word: 'ARRIVED', extra: 'VISA ON ARRIVAL' },
+  IN: { shape: 'circle', ink: '#1f3f8f', local: 'भारत', name: 'INDIA', word: 'ARRIVAL' },
+  NP: { shape: 'oct', ink: '#9a2a2a', local: 'नेपाल', name: 'NEPAL', word: 'ARRIVAL' },
+  LK: { shape: 'rect', ink: '#6a3d9a', name: 'SRI LANKA', word: 'ARRIVAL' },
+  AE: { shape: 'rect', ink: '#1d6b4f', local: 'الإمارات', name: 'UAE', word: 'ARRIVAL', extra: 'DUBAI · ABU DHABI' },
+  QA: { shape: 'rect', ink: '#7a1f3d', local: 'قطر', name: 'QATAR', word: 'ARRIVAL' },
+  SA: { shape: 'rect', ink: '#1d6b4f', local: 'السعودية', name: 'SAUDI ARABIA', word: 'ARRIVAL' },
+  TR: { shape: 'oval', ink: '#b3261e', local: 'GİRİŞ', name: 'TÜRKİYE', word: 'ENTRY' },
+  AU: { shape: 'rect', ink: '#1f3f8f', name: 'AUSTRALIA', word: 'ARRIVED' },
+  NZ: { shape: 'rect', ink: '#1b2b4a', local: 'AOTEAROA', name: 'NEW ZEALAND', word: 'ARRIVED' },
+  CA: { shape: 'rect', ink: '#b3261e', name: 'CANADA', word: 'ADMITTED', extra: 'VISITOR' },
+  IE: { shape: 'rect', ink: '#1d6b4f', local: 'ÉIRE', name: 'IRELAND', word: 'PERMITTED TO LAND' },
+  EG: { shape: 'oval', ink: '#9a6a12', local: 'مصر', name: 'EGYPT', word: 'ARRIVAL' },
 };
+// Schengen countries share one style: a rectangle with the EU stars and the country's code.
+const SCHENGEN: Record<string, string> = { AT: 'AUSTRIA', BE: 'BELGIUM', BG: 'BULGARIA', HR: 'CROATIA', CZ: 'CZECHIA', DK: 'DENMARK', EE: 'ESTONIA', FI: 'FINLAND', FR: 'FRANCE', DE: 'GERMANY', GR: 'GREECE', HU: 'HUNGARY', IS: 'ICELAND', IT: 'ITALY', LV: 'LATVIA', LI: 'LIECHTENSTEIN', LT: 'LITHUANIA', LU: 'LUXEMBOURG', MT: 'MALTA', NL: 'NETHERLANDS', NO: 'NORWAY', PL: 'POLAND', PT: 'PORTUGAL', RO: 'ROMANIA', SK: 'SLOVAKIA', SI: 'SLOVENIA', ES: 'SPAIN', SE: 'SWEDEN', CH: 'SWITZERLAND' };
+for (const [c, n] of Object.entries(SCHENGEN)) STYLES[c] = { shape: 'rect', ink: '#1f3f8f', local: `★ ${c} ★`, name: n, word: 'SCHENGEN · ENTRY' };
 
 /** One stamp for a country visited on a trip. Countries without their own style get a shape and ink from the trip. */
 function Stamp({ T, code }: { T: Trip; code: string }) {

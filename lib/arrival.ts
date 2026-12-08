@@ -16,7 +16,16 @@ const FORMS: TravelForm[] = [
   { code: 'SG', name: 'SG Arrival Card', url: 'https://eservices.ica.gov.sg/sgarrivalcard', when: 'Within 3 days before you arrive.' },
   { code: 'ID', name: 'All Indonesia', url: 'https://allindonesia.imigrasi.go.id', when: 'Arrival declaration before you land. Also as an app.' },
   { code: 'KH', name: 'Cambodia e-Arrival', url: 'https://arrival.gov.kh', when: 'Arrival form before you land.' },
+  { code: 'VN', name: 'Vietnam Pre-arrival Information', url: 'https://prearrival.immigration.gov.vn', when: 'Within 3 days before you arrive. Gives a QR code to show at immigration.' },
+  { code: 'CN', name: 'China Digital Arrival Card', url: 'https://s.nia.gov.cn/ArrivalCardFillingPC/', when: 'Within 3 days before you arrive. Also in the NIA 12367 app.' },
+  { code: 'MV', name: 'Maldives Traveller Declaration (IMUGA)', url: 'https://imuga.immigration.gov.mv/traveller', when: 'Within 96 hours before you arrive. Your visa is sent to the email you enter.' },
+  { code: 'NZ', name: 'New Zealand Traveller Declaration', url: 'https://www.travellerdeclaration.govt.nz', when: 'Before you fly to New Zealand.' },
 ];
+
+/** Countries on the trip that have no online arrival form we know of. */
+export function noFormCountries(countries: string[], nationality: string) {
+  return countries.filter(c => c !== nationality && c !== 'PH' && !FORMS.some(f => f.code === c));
+}
 
 /** The forms for a trip: eTravel (when you're Filipino and going abroad) and each destination's arrival card. */
 export function formsFor(countries: string[], nationality: string): TravelForm[] {

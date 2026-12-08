@@ -5,7 +5,7 @@ import { useApp } from '@/app/providers';
 import { countryName, flag } from '@/lib/countries';
 import { todayYmd, tripCountries, type Trip } from '@/lib/ledger';
 import { isAbroad, passportForTrip, visaFor, visaRulesUrl, type VisaStatus } from '@/lib/visa';
-import { formsFor } from '@/lib/arrival';
+import { formsFor, noFormCountries } from '@/lib/arrival';
 
 const fmt = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
 const CHIP: Record<VisaStatus, [string, string]> = { free: ['No visa usually', 'pos'], needed: ['Visa needed', 'neg'], have: ['You have a visa', 'pos'], check: ['Check', ''] };
@@ -17,6 +17,7 @@ export function TravelDocsCard({ T }: { T: Trip }) {
   const pp = passportForTrip(T, profile);
   const visas = visaFor(T, profile);
   const forms = formsFor(tripCountries(T), profile.nationality);
+  const noForm = noFormCountries(tripCountries(T), profile.nationality);
   return (
     <section className="card docs">
       <h2>Travel documents</h2>
@@ -50,6 +51,7 @@ export function TravelDocsCard({ T }: { T: Trip }) {
               </li>
             ))}
           </ul>
+          {noForm.length > 0 && <p className="hint">{noForm.map(c => countryName(c)).join(', ')}: no online arrival form that we know of. Your airline will tell you if there&apos;s a paper card on the plane.</p>}
           <p className="hint">These are the official sites, and they&apos;re free. Don&apos;t pay look-alike sites that charge a fee.</p>
         </>
       )}
