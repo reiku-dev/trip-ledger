@@ -114,6 +114,7 @@ export default function TripMap({ T, onEdit }: { T: Trip; onEdit: () => void }) 
           {waiting > 0 && !offline && <p className="hint">Finding {waiting} place{waiting === 1 ? '' : 's'} on the map…</p>}
           {offline && <p className="hint">Some places will show once you’re online.</p>}
           {notFound.length > 0 && <p className="hint">Couldn’t find {notFound.join(', ')} on the map. Try a more specific name in Trip settings.</p>}
+          <p className="credit">Places found with <a href="https://open-meteo.com" target="_blank" rel="noopener noreferrer">Open-Meteo</a> and <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></p>
         </>
       )}
     </section>

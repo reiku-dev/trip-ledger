@@ -227,6 +227,7 @@ function Converter({ T }: { T: Trip }) {
         <span className="muted">=</span><span className="cur">₱</span>
         <input type="number" inputMode="decimal" aria-label="Amount in pesos" value={p} onChange={e => { setP(e.target.value); const v = parseFloat(e.target.value); setF(v >= 0 ? r(v / rate) : ''); }} />
       </div>
+      <p className="credit">Uses the trip&apos;s rate. <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a></p>
     </section>
   );
 }

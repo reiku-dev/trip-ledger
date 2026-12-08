@@ -101,6 +101,7 @@ export function DaysTab({ T, update, onSettings }: { T: Trip; update: Update; on
         );
       })}
 
+      {Object.keys(wx).length > 0 && <p className="credit">Weather data by <a href="https://open-meteo.com" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a> (CC BY 4.0)</p>}
       {plan && <PlanSheet T={T} day={plan.day} item={plan.item} days={days} update={update} onClose={() => setPlan(null)} />}
       {note && <JournalSheet T={T} day={note} dayN={days.indexOf(note) + 1} update={update} onClose={() => setNote('')} />}
     </>

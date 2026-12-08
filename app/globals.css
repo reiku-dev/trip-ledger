@@ -1175,3 +1175,5 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--i
 .docs-grid > .card { margin: 0; }
 .pp-rem { display: flex; align-items: center; gap: 12px; }
 .sg-acts:not(.one) > .btn:nth-child(3) { grid-column: 1 / -1; }
+.credit { font-size: var(--fs-xs); color: var(--faint); margin: 2px 2px 0; }
+.credit a { color: inherit; }

@@ -18,7 +18,13 @@ export default function TermsPage() {
       <h2>Changes</h2>
       <p>These terms may be updated. Continuing to use the app means you accept the current version.</p>
       <h2>Credits</h2>
-      <p>Country flags on Windows use <a href="https://github.com/jdecked/twemoji">Twemoji</a> artwork, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+      <ul>
+        <li>Weather and place search: <a href="https://open-meteo.com">Open-Meteo.com</a>, data licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</li>
+        <li>Place search: <a href="https://nominatim.org">Nominatim</a>, map data <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> (ODbL).</li>
+        <li>Exchange rates: <a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a>.</li>
+        <li>Country flags on Windows: <a href="https://github.com/jdecked/twemoji">Twemoji</a> artwork, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</li>
+        <li>Visa and entry information is a guide only. Always confirm with the embassy, the official sites linked in the app, or your airline.</li>
+      </ul>
     </section>
   );
 }

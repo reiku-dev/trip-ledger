@@ -30,7 +30,7 @@ function RateRow({ T, cur, update, label }: { T: Trip; cur: string; update: Upda
           try { const r = await todaysRate(cur); setTxt(String(r.v)); set(r.v); setNote(`Today’s rate (${r.date || 'latest'}).`); }
           catch { setNote('Couldn’t get today’s rate. Check your connection.'); }
         }}>Today&apos;s rate</button></div>
-      {note && <span className="hint">{note}</span>}
+      {note && <span className="hint">{note}{note.startsWith('Today') && <> <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a></>}</span>}
     </div>
   );
 }
