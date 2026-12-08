@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { useApp } from '@/app/providers';
 import { countryName, flag } from '@/lib/countries';
-import { todayYmd, type Trip } from '@/lib/ledger';
+import { todayYmd, tripCountries, type Trip } from '@/lib/ledger';
 import { isAbroad, passportForTrip, visaFor, visaRulesUrl, type VisaStatus } from '@/lib/visa';
+import { formsFor } from '@/lib/arrival';
 
 const fmt = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
 const CHIP: Record<VisaStatus, [string, string]> = { free: ['No visa usually', 'pos'], needed: ['Visa needed', 'neg'], have: ['You have a visa', 'pos'], check: ['Check', ''] };
@@ -15,6 +16,7 @@ export function TravelDocsCard({ T }: { T: Trip }) {
   if (!isAbroad(T, profile) || ((T.endDate || T.startDate) && (T.endDate || T.startDate) < todayYmd())) return null;
   const pp = passportForTrip(T, profile);
   const visas = visaFor(T, profile);
+  const forms = formsFor(tripCountries(T), profile.nationality);
   return (
     <section className="card docs">
       <h2>Travel documents</h2>
@@ -37,6 +39,20 @@ export function TravelDocsCard({ T }: { T: Trip }) {
           </li>
         ))}
       </ul>
+      {forms.length > 0 && (
+        <>
+          <h3 className="docs-sub">Forms to fill in before you fly</h3>
+          <ul>
+            {forms.map(f => (
+              <li key={f.url}>
+                <span className="docs-t"><b>{f.name}{f.optional && <span className="tag soft">optional</span>}</b><small>{f.when}</small></span>
+                <a className="btn soft sm" href={f.url} target="_blank" rel="noopener noreferrer">Open</a>
+              </li>
+            ))}
+          </ul>
+          <p className="hint">These are the official sites, and they&apos;re free. Don&apos;t pay look-alike sites that charge a fee.</p>
+        </>
+      )}
       <p className="hint">Visa rules change. Confirm with the embassy or your airline before you book. <a href={visaRulesUrl(profile.nationality)} target="_blank" rel="noopener noreferrer">See current visa rules</a> · <Link href="/profile">Saved visas</Link></p>
     </section>
   );

@@ -26,3 +26,12 @@ describe('passport and visas', () => {
     expect(visaFor(trip({}), ph)[0].status).toBe('needed'); // expires before the trip ends
   });
 });
+
+import { formsFor } from '../lib/arrival';
+describe('travel forms', () => {
+  it('eTravel plus each destination’s arrival card', () => {
+    expect(formsFor(['TW', 'KR'], 'PH').map(f => f.name)).toEqual(['eTravel (Philippines)', 'Taiwan Arrival Card (TWAC)', 'Korea e-Arrival Card']);
+    expect(formsFor(['PH'], 'PH')).toEqual([]);
+    expect(formsFor(['PH'], 'US').map(f => f.url)).toEqual(['https://etravel.gov.ph']);
+  });
+});

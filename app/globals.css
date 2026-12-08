@@ -1170,3 +1170,4 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--i
 .pp-rem-t { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .pp-rem-t b { font-weight: 600; }
 .pp-rem-t small { font-size: var(--fs-s); color: var(--muted); }
+.docs-sub { margin: 10px 0 0; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }

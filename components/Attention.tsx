@@ -1,13 +1,15 @@
 'use client';
 
-import { instRows, money, settle, todayYmd, toConfirm, ymdToMs, type Trip } from '@/lib/ledger';
+import { instRows, money, settle, todayYmd, toConfirm, tripCountries, ymdToMs, type Trip } from '@/lib/ledger';
 import { useInstPay, type PayReq } from './Installments';
 import { useApp } from '@/app/providers';
 import { isAbroad, passportForTrip, visaFor } from '@/lib/visa';
+import { formsFor } from '@/lib/arrival';
 import { countryName } from '@/lib/countries';
 
 type Update = (fn: (t: Trip) => void) => void;
 const day = (d: string) => new Date(ymdToMs(d)).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
+const andList = (xs: string[]) => (xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const inDays = (d: string) => Math.round((ymdToMs(d) - ymdToMs(todayYmd())) / 864e5);
 
 /** Top of a trip's Overview: the few things you need to act on, each with its button. Hidden when there's nothing. */
@@ -51,6 +53,12 @@ export function AttentionCard({ T, update, onPay, onSettle }: { T: Trip; update:
       items.push({ key: 'pp', late: true, title: 'Renew your passport', sub: pp.state === 'expired' ? 'It expires before the trip ends' : 'Less than 6 months left after the trip', act: <a className="btn sm soft" href="https://passport.gov.ph" target="_blank" rel="noopener noreferrer">DFA</a> });
     if (untilStart <= 60) for (const v of visaFor(T, profile).filter(x => x.status === 'needed'))
       items.push({ key: 'v' + v.code, title: `Visa for ${countryName(v.code)}`, sub: `Trip starts in ${untilStart} days. Got it? Save it in Profile`, act: <a className="btn sm soft" href="/profile">I have it</a> });
+  }
+  // 3 days before flying out: the online forms (eTravel and the arrival card)
+  if (isAbroad(T, profile) && untilStart !== null && untilStart >= 0 && untilStart <= 3) {
+    const forms = formsFor(tripCountries(T), profile.nationality).filter(f => !f.optional);
+    if (forms.length) items.push({ key: 'forms', title: `Fill in ${andList(forms.map(f => f.name.replace(/ \(.*\)$/, '')))}`, sub: untilStart === 0 ? 'You fly today' : `You fly in ${untilStart} day${untilStart > 1 ? 's' : ''}. Links are in Travel documents`,
+      act: <a className="btn sm" href={forms[0].url} target="_blank" rel="noopener noreferrer">Open</a> });
   }
   // After the trip: what you still owe
   const ended = !!T.endDate && T.endDate < todayYmd();
