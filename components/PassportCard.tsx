@@ -12,7 +12,7 @@ export default function PassportCard({ profile }: { profile: Profile }) {
   const years = st.days !== null ? Math.floor(st.days / 365) : 0;
   const left = st.days === null ? '' : st.days < 0 ? 'Expired' : st.days < 62 ? `${st.days} days left` : years >= 1 ? `${years} year${years > 1 ? 's' : ''} left` : `${Math.floor(st.days / 30.4)} months left`;
   return (
-    <div className="card pp-rem">
+    <div className="pp-rem">
       <span className="flagdot" aria-hidden="true">{flag(p.country)}</span>
       <span className="pp-rem-t"><b>{countryName(p.country)} passport</b><small>Expires {fmt(p.expiryDate)}</small></span>
       <span className={`chip ${st.state === 'expired' ? 'neg' : st.state === 'soon' ? 'warn' : ''}`}>{left}</span>

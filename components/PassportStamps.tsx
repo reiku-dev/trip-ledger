@@ -1,31 +1,57 @@
 'use client';
 
 import Link from 'next/link';
-import { countryName, provinceName } from '@/lib/countries';
+import { countryName } from '@/lib/countries';
 import { tripRange, tripStatus, type Trip, tripCountries } from '@/lib/ledger';
 
 const INKS = ['#1f3f8f', '#b0283a', '#1d6b4f', '#6a3d9a', '#0f6e7a', '#9a4a12'];
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
-/** One rubber-stamp impression for a trip: shape, ink and tilt come from the trip id, so they stay the same. */
+type Shape = 'rect' | 'circle' | 'oct' | 'oval' | 'cut';
+/** Each country's stamp in its own style: shape, ink, its own language and word for "arrival".
+ *  Inspired by the real thing, not a copy of an official stamp. */
+interface Style { shape: Shape; ink: string; local?: string; name: string; word: string; extra?: string }
+const STYLES: Record<string, Style> = {
+  JP: { shape: 'rect', ink: '#b3261e', local: '上陸許可', name: 'JAPAN', word: 'LANDING PERMISSION', extra: 'TEMPORARY VISITOR' },
+  KR: { shape: 'rect', ink: '#1f4fa0', local: '대한민국 입국', name: 'KOREA', word: 'ARRIVAL', extra: 'IMMIGRATION' },
+  TW: { shape: 'cut', ink: '#5b3fa0', local: '中華民國 入境', name: 'TAIWAN', word: 'ARRIVAL' },
+  HK: { shape: 'rect', ink: '#1b3c6e', local: '香港 入境', name: 'HONG KONG', word: 'ARRIVAL' },
+  MO: { shape: 'rect', ink: '#1d6b4f', local: '澳門 入境', name: 'MACAU', word: 'ENTRADA' },
+  CN: { shape: 'rect', ink: '#b3261e', local: '中国 入境', name: 'CHINA', word: 'ENTRY' },
+  TH: { shape: 'rect', ink: '#2b3f8f', local: 'ประเทศไทย', name: 'THAILAND', word: 'ADMITTED' },
+  VN: { shape: 'circle', ink: '#b3261e', local: 'NHẬP CẢNH', name: 'VIỆT NAM', word: 'ENTRY' },
+  MY: { shape: 'circle', ink: '#1d6b4f', local: 'MASUK', name: 'MALAYSIA', word: 'IMIGRESEN' },
+  SG: { shape: 'oval', ink: '#b3261e', name: 'SINGAPORE', word: 'ARRIVED' },
+  ID: { shape: 'rect', ink: '#9a2a2a', local: 'KEDATANGAN', name: 'INDONESIA', word: 'IMIGRASI' },
+  KH: { shape: 'oct', ink: '#1f3f8f', local: 'កម្ពុជា', name: 'CAMBODIA', word: 'ARRIVAL' },
+  US: { shape: 'rect', ink: '#1b2b4a', name: 'U.S. CBP', word: 'ADMITTED', extra: 'CLASS B-2' },
+  GB: { shape: 'rect', ink: '#3a3a3a', name: 'UNITED KINGDOM', word: 'LEAVE TO ENTER', extra: 'FOR SIX MONTHS' },
+};
+
+/** One stamp for a country visited on a trip. Countries without their own style get a shape and ink from the trip. */
 function Stamp({ T, code }: { T: Trip; code: string }) {
   const h = hash(T.id + code);
-  const ink = INKS[h % INKS.length];
-  const shape = h % 4; // 0 circle, 1 rounded rect, 2 octagon, 3 oval
+  const st: Style = STYLES[code] ?? { shape: (['circle', 'rect', 'oct', 'oval'] as Shape[])[h % 4], ink: INKS[h % INKS.length], name: (countryName(code) || T.country || 'Trip').toUpperCase(), word: 'ARRIVAL' };
+  const shape = st.shape, ink = st.ink;
   const tilt = ((h >> 3) % 17) - 8;
   const r = tripRange(T);
   const when = new Date(r ? r[0] : T.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
-  const local = code === 'PH' && T.countryCode === 'PH';
-  const title = (local ? (T.provinces[0] ? provinceName(T.provinces[0]) : 'Philippines') : countryName(code) || T.country || 'Trip').toUpperCase();
-  const sub = local ? (T.provinces.length > 1 ? `+${T.provinces.length - 1} MORE` : 'DOMESTIC') : 'ARRIVAL';
   const fid = `ink${h}`;
-  const fs = title.length > 14 ? 9 : title.length > 10 ? 10.5 : 12;
-  const frame = shape === 0 ? <><circle cx="60" cy="60" r="54" /><circle cx="60" cy="60" r="47" strokeWidth="1.2" /></>
-    : shape === 1 ? <><rect x="8" y="22" width="104" height="76" rx="10" /><rect x="14" y="28" width="92" height="64" rx="6" strokeWidth="1.2" /></>
-    : shape === 2 ? <><polygon points="38,6 82,6 114,38 114,82 82,114 38,114 6,82 6,38" /><polygon points="41,13 79,13 107,41 107,79 79,107 41,107 13,79 13,41" strokeWidth="1.2" /></>
+  const fs = st.name.length > 13 ? 9 : st.name.length > 10 ? 10.5 : 12.5;
+  const frame = shape === 'circle' ? <><circle cx="60" cy="60" r="54" /><circle cx="60" cy="60" r="47" strokeWidth="1.2" /></>
+    : shape === 'rect' ? <><rect x="6" y="20" width="108" height="80" rx="4" /><rect x="11" y="25" width="98" height="70" rx="2" strokeWidth="1.2" /></>
+    : shape === 'cut' ? <><polygon points="20,20 100,20 114,34 114,86 100,100 20,100 6,86 6,34" /><polygon points="22,26 98,26 108,36 108,84 98,94 22,94 12,84 12,36" strokeWidth="1.2" /></>
+    : shape === 'oct' ? <><polygon points="38,6 82,6 114,38 114,82 82,114 38,114 6,82 6,38" /><polygon points="41,13 79,13 107,41 107,79 79,107 41,107 13,79 13,41" strokeWidth="1.2" /></>
     : <><ellipse cx="60" cy="60" rx="56" ry="42" /><ellipse cx="60" cy="60" rx="49" ry="35" strokeWidth="1.2" /></>;
+  const boxy = shape === 'rect' || shape === 'cut';
+  // Text lines, top to bottom: local script, country, date, the word for arrival (+ an extra line on some)
+  const lines: [string, number, number][] = boxy
+    ? [...(st.local ? [[st.local, 9, 0.5] as [string, number, number]] : []), [st.name, fs, 1], [when, 11, 0.5], [st.word, 6.5, st.word.length > 13 ? 0.4 : 1.5], ...(st.extra ? [[st.extra, 6, 1.2] as [string, number, number]] : [])]
+    : [...(st.local ? [[st.local, 8, 1] as [string, number, number]] : []), [st.name, fs, 1], [when, 11, 0.5], [st.word, 7, 2]];
+  const top = boxy ? 60 - (lines.length - 1) * 6.6 : 60 - (lines.length - 1) * 7.2;
+  const gap = boxy ? 13.2 : 14.4;
   return (
-    <Link href={`/trip?id=${encodeURIComponent(T.id)}`} className="stamp" style={{ transform: `rotate(${tilt}deg)` }} aria-label={`${title}, ${when}`}>
+    <Link href={`/trip?id=${encodeURIComponent(T.id)}`} className="stamp" style={{ transform: `rotate(${tilt}deg)` }} aria-label={`${st.name}, ${when}`}>
       <svg viewBox="0 0 120 120" role="img" aria-hidden="true">
         <defs>
           <filter id={fid} x="-10%" y="-10%" width="120%" height="120%">
@@ -36,32 +62,30 @@ function Stamp({ T, code }: { T: Trip; code: string }) {
             <feComposite in="d" in2="mask" operator="in" />
           </filter>
         </defs>
-        <g filter={`url(#${fid})`} fill="none" stroke={ink} strokeWidth="2.8" opacity="0.95">
+        <g filter={`url(#${fid})`} fill="none" stroke={ink} strokeWidth="2.6" opacity="0.95">
           {frame}
           <g fill={ink} stroke="none" fontFamily="var(--f-num)" textAnchor="middle" fontWeight="700">
-            <text x="60" y={shape === 3 ? 48 : 46} fontSize={fs} letterSpacing="1">{title}</text>
-            <text x="60" y="66" fontSize="11.5" letterSpacing=".5">{when}</text>
-            <text x="60" y={shape === 3 ? 82 : 84} fontSize="7.5" letterSpacing="2">{sub}</text>
+            {lines.map(([t, size, ls], n) => <text key={n} x="60" y={top + n * gap + size / 3} fontSize={size} letterSpacing={ls}>{t}</text>)}
           </g>
-          <path d="M44 92 l8 -3 l8 3 l8 -3 l8 3" strokeWidth="1.4" opacity={shape === 1 ? 0 : 0.8} />
         </g>
       </svg>
     </Link>
   );
 }
 
-export default function PassportStamps({ trips }: { trips: Trip[] }) {
+/** Stamps for trips abroad only: one per country you visited outside your own. */
+export default function PassportStamps({ trips, nationality }: { trips: Trip[]; nationality: string }) {
   const done = trips.filter(t => t.countryCode && tripStatus(t) !== 'upcoming')
     .sort((a, b) => (tripRange(a)?.[0] ?? a.createdAt) - (tripRange(b)?.[0] ?? b.createdAt))
-    .flatMap(T => tripCountries(T).map(code => ({ T, code })));
+    .flatMap(T => tripCountries(T).filter(code => code !== nationality).map(code => ({ T, code })));
   return (
     <section className="stack" style={{ gap: 10 }}>
-      <div className="section-h"><h2>Stamps</h2><span className="hint">{new Set(done.map(d => d.T.id)).size} trip{new Set(done.map(d => d.T.id)).size === 1 ? '' : 's'}</span></div>
+      <div className="section-h"><h2>Stamps</h2><span className="hint">{new Set(done.map(d => d.T.id)).size} trip{new Set(done.map(d => d.T.id)).size === 1 ? '' : 's'} abroad</span></div>
       <div className="visa-page">
         <div className="visa-head"><span>Visas · Mga Bisa</span><span className="num">{done.length} stamped</span></div>
         {done.length ? (
           <div className="stamps">{done.map(({ T, code }) => <Stamp key={T.id + code} T={T} code={code} />)}</div>
-        ) : <p className="empty" style={{ textAlign: 'center', padding: '28px 0' }}>Your stamps appear here after each trip.</p>}
+        ) : <p className="empty" style={{ textAlign: 'center', padding: '28px 0' }}>A stamp appears here for each country you visit abroad.</p>}
       </div>
     </section>
   );

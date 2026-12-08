@@ -108,41 +108,41 @@ export default function ProfilePage() {
       </section>
 
       <section className="stack" style={{ gap: 10 }}>
-        <div className="section-h"><h2>Passport reminder</h2><button className="btn soft sm" type="button" onClick={() => setSheet('passport')}>{profile.passport.expiryDate ? 'Edit' : 'Add'}</button></div>
-        {profile.passport.expiryDate ? (
-          <PassportCard profile={profile} />
-        ) : (
-          <button type="button" className="emptybox" style={{ background: 'none', font: 'inherit', cursor: 'pointer' }} onClick={() => setSheet('passport')}>
-            <b>Add your passport&apos;s expiry date</b><span>Get a warning before it runs out, and when it won&apos;t have 6 months left on a trip abroad. Only the date is saved, not your passport number or name.</span></button>
-        )}
-        {pp.state === 'soon' && <p className="alert warn"><span>Many countries need 6 months of passport validity on arrival. Renew before booking your next trip abroad.</span></p>}
+        <div className="section-h"><h2>Travel documents</h2></div>
+        <div className="docs-grid">
+          <section className="card">
+            <div className="between"><h2>Passport reminder</h2><button className="btn soft sm" type="button" onClick={() => setSheet('passport')}>{profile.passport.expiryDate ? 'Edit' : 'Add'}</button></div>
+            {profile.passport.expiryDate ? <PassportCard profile={profile} />
+              : <p className="empty">Add your passport&apos;s expiry date to get a warning before it runs out, and when it won&apos;t have 6 months left on a trip abroad. Only the date is saved.</p>}
+            {pp.state === 'soon' && <p className="alert warn"><span>Many countries need 6 months of passport validity on arrival. Renew before booking your next trip abroad.</span></p>}
+          </section>
+          <section className="card">
+            <div className="between"><h2>Visas</h2><button className="btn soft sm" type="button" onClick={() => setSheet('visa')}>Add</button></div>
+            {profile.visas.length ? (
+              <div className="list">
+                {profile.visas.map(v => {
+                  const d = daysUntil(v.expiry);
+                  return (
+                    <div className="item" key={v.id}>
+                      <span className="lead" style={{ fontSize: 'var(--fs-2xl)' }}>{flag(v.country)}</span>
+                      <span className="t">{countryName(v.country)}</span>
+                      <span className="s">{v.type || 'Visa'} · expires {fmt(v.expiry)}</span>
+                      <span className="v" style={{ fontFamily: 'var(--f-body)', fontWeight: 600, fontSize: 'var(--fs-s)' }}>
+                        <span className={d !== null && d < 0 ? 'neg' : d !== null && d < 60 ? '' : 'pos'}>{d === null ? '' : d < 0 ? 'Expired' : `${d}d left`}</span>
+                        <small><button type="button" className="link" style={{ fontSize: 'var(--fs-xs)' }} onClick={() => set(p => { p.visas = p.visas.filter(x => x.id !== v.id); })}>Remove</button></small>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : <p className="empty">No visas saved. Add ones you hold, like a Japan or US visa.</p>}
+          </section>
+        </div>
       </section>
 
-      <PassportStamps trips={trips} />
+      <PassportStamps trips={trips} nationality={profile.nationality} />
 
       <GcashSection profile={profile} />
-
-      <section className="card">
-        <div className="between"><h2>Visas</h2><button className="btn soft sm" type="button" onClick={() => setSheet('visa')}>Add</button></div>
-        {profile.visas.length ? (
-          <div className="list">
-            {profile.visas.map(v => {
-              const d = daysUntil(v.expiry);
-              return (
-                <div className="item" key={v.id}>
-                  <span className="lead" style={{ fontSize: 'var(--fs-2xl)' }}>{flag(v.country)}</span>
-                  <span className="t">{countryName(v.country)}</span>
-                  <span className="s">{v.type || 'Visa'} · expires {fmt(v.expiry)}</span>
-                  <span className="v" style={{ fontFamily: 'var(--f-body)', fontWeight: 600, fontSize: 'var(--fs-s)' }}>
-                    <span className={d !== null && d < 0 ? 'neg' : d !== null && d < 60 ? '' : 'pos'}>{d === null ? '' : d < 0 ? 'Expired' : `${d}d left`}</span>
-                    <small><button type="button" className="link" style={{ fontSize: 'var(--fs-xs)' }} onClick={() => set(p => { p.visas = p.visas.filter(x => x.id !== v.id); })}>Remove</button></small>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        ) : <p className="empty">No visas saved. Add ones you hold, like a Japan or US visa.</p>}
-      </section>
 
       <section className="card">
         <div className="between"><h2>Emergency contact</h2><button className="btn soft sm" type="button" onClick={() => setSheet('emergency')}>{profile.emergency.name ? 'Edit' : 'Add'}</button></div>

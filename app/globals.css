@@ -1171,3 +1171,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--i
 .pp-rem-t b { font-weight: 600; }
 .pp-rem-t small { font-size: var(--fs-s); color: var(--muted); }
 .docs-sub { margin: 10px 0 0; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.docs-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: stretch; }
+.docs-grid > .card { margin: 0; }
+.pp-rem { display: flex; align-items: center; gap: 12px; }
