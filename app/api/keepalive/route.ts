@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from '@/lib/supabase/client';
 import { pushConfig, sendTo } from '@/lib/push-server';
-import { instRows, money, normalize } from '@/lib/ledger';
+import { instRows, money, normalize, settle } from '@/lib/ledger';
 import { cleanupPhotos } from '@/lib/cleanup-server';
 
 type TripData = { name?: string; countryCode?: string; members?: string[]; flights?: Fl[] };
@@ -27,6 +27,36 @@ async function flightReminders() {
         title: `✈ Flight tomorrow: ${code || d.name}`,
         body: [`${f.from || ''} → ${f.to || ''}`, time(f.dep), f.terminal && `Terminal ${f.terminal}`].filter(Boolean).join(' · ') + (d.countryCode && d.countryCode !== 'PH' ? '. Check in online and bring your passport.' : '. Check in online and bring a valid ID.'),
         url: `/trip?id=${encodeURIComponent(t.id)}`, tag: `fl-${t.id}-${f.number}`,
+      });
+    }
+  }
+  return n;
+}
+
+/** After a trip: remind whoever still owes, 3, 10 and 24 days after it ended (installments have their own reminders). */
+async function settleReminders() {
+  const cfg = pushConfig();
+  if (!cfg) return 0;
+  const manila = (days: number) => new Date(Date.now() + 8 * 36e5 + days * 864e5).toISOString().slice(0, 10);
+  const ends: Record<string, number> = { [manila(-3)]: 3, [manila(-10)]: 10, [manila(-24)]: 24 };
+  const { data: trips } = await cfg.admin.from('trips').select('id, data').in('data->>endDate', Object.keys(ends)).limit(500);
+  let n = 0;
+  for (const row of trips ?? []) {
+    const [{ data: items }, { data: ms }] = await Promise.all([
+      cfg.admin.from('trip_items').select('kind, data').eq('trip_id', row.id).in('kind', ['expense', 'payment']),
+      cfg.admin.from('trip_members').select('user_id, member_name').eq('trip_id', row.id),
+    ]);
+    const T = normalize({ ...(row.data as object), id: row.id, expenses: (items ?? []).filter(i => i.kind === 'expense').map(i => i.data), payments: (items ?? []).filter(i => i.kind === 'payment').map(i => i.data) });
+    const ago = ends[T.endDate];
+    for (const [f, t, c] of settle(T)) {
+      if (T.expenses.some(e => e.inst && e.paid === t && e.split.includes(f))) continue;
+      if (T.payments.some(p => p.pending && p.from === f && p.to === t)) continue; // already paid, waiting to be confirmed
+      const ids = (ms ?? []).filter(m => m.member_name === f).map(m => m.user_id);
+      if (!ids.length) continue;
+      n += await sendTo(cfg.admin, ids, {
+        title: `Settle up: ${T.name}`,
+        body: `The trip ended ${ago} days ago. You still owe ${t} ${money(T, c / 100, T.view)}. Tap to pay.`,
+        url: `/trip?id=${encodeURIComponent(row.id)}`, tag: `settle-${row.id}-${t}`,
       });
     }
   }
@@ -89,7 +119,8 @@ export async function GET(request: Request) {
   if (error) return NextResponse.json({ ok: false, error: error.message, ms }, { status: 502 });
   const flights = await flightReminders().catch(() => -1);
   const installments = await installmentReminders().catch(() => -1);
+  const settleUps = await settleReminders().catch(() => -1);
   const cfg = pushConfig();
   const photosRemoved = cfg ? await cleanupPhotos(cfg.admin).catch(() => -1) : -1;
-  return NextResponse.json({ ok: true, ms, flights, installments, photosRemoved, at: new Date().toISOString() });
+  return NextResponse.json({ ok: true, ms, flights, installments, settleUps, photosRemoved, at: new Date().toISOString() });
 }

@@ -46,7 +46,7 @@ export async function disablePush(sb: SupabaseClient) {
   await sub.unsubscribe();
 }
 
-type Event = { event: 'expense' | 'payment-pending' | 'payment-confirmed' | 'buddy-added'; tripId: string; itemId?: string; userId?: string };
+type Event = { event: 'expense' | 'payment-pending' | 'payment-confirmed' | 'buddy-added' | 'remind'; tripId: string; itemId?: string; userId?: string; member?: string };
 
 /** Ask the server to send a sample notification to this account's phones. */
 export async function sendTest(sb: SupabaseClient) {

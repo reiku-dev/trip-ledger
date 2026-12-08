@@ -1174,3 +1174,4 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--i
 .docs-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: stretch; }
 .docs-grid > .card { margin: 0; }
 .pp-rem { display: flex; align-items: center; gap: 12px; }
+.sg-acts:not(.one) > .btn:nth-child(3) { grid-column: 1 / -1; }

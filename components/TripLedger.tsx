@@ -334,6 +334,7 @@ function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip
                             if (pending) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'payment-pending', tripId: T.id, itemId: pid });
                             toast(pending ? `Waiting for ${to} to confirm.` : `Recorded: ${f} paid ${to}.`);
                           }}>✓ Mark paid</button>
+                          {to === me && f !== me && T.accounts.some(a => a.memberName === f) && <RemindButton T={T} member={f} />}
                         </div>}
                       </div>
                     ))}
@@ -819,5 +820,20 @@ function RenameSheet({ T, name, update, onClose }: { T: Trip; name: string; upda
         </form>
       )}
     </Sheet>
+  );
+}
+
+/** For the person who's owed: send a friendly payment reminder to someone's phone. Once every 12 hours at most. */
+function RemindButton({ T, member }: { T: Trip; member: string }) {
+  const { sb, store, toast } = useApp();
+  const key = `tl.remind.${T.id}.${member}`;
+  const last = (() => { try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; } })();
+  const [sent, setSent] = useState(Date.now() - last < 12 * 36e5);
+  return (
+    <button type="button" className="btn ghost sm" disabled={sent} onClick={() => {
+      void ping(sb, store ? () => store.flushNow() : undefined, { event: 'remind', tripId: T.id, member });
+      try { localStorage.setItem(key, String(Date.now())); } catch { /* ignore */ }
+      setSent(true); toast(`Reminder sent to ${member}.`);
+    }}>{sent ? 'Reminded' : '🔔 Remind'}</button>
   );
 }
