@@ -6,7 +6,7 @@ import { InstallRow } from '@/components/InstallPrompt';
 import { NotifyCard } from '@/components/Notify';
 import { useApp, useFirstName, useRequireUser } from '../providers';
 import { countryName, flag } from '@/lib/countries';
-import { daysUntil, maskNumber, passportState, type Profile, type Visa } from '@/lib/profile';
+import { daysUntil, passportState, type Profile, type Visa } from '@/lib/profile';
 import { CountryButton, CountryPicker, Sheet } from '@/components/ui';
 import { backupText, peso, tripTotalPHP } from '@/lib/ledger';
 import { abroadCount, countryVisits } from '@/lib/travel';
@@ -56,7 +56,7 @@ export default function ProfilePage() {
     a.href = url; a.download = `trip-ledger-data-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast('Downloaded. The file includes your passport details, so keep it somewhere safe.');
+    toast('Downloaded. Keep the file somewhere safe.');
   }
 
   async function exportAll() {
@@ -108,12 +108,12 @@ export default function ProfilePage() {
       </section>
 
       <section className="stack" style={{ gap: 10 }}>
-        <div className="section-h"><h2>Passport</h2><button className="btn soft sm" type="button" onClick={() => setSheet('passport')}>{profile.passport.number ? 'Edit' : 'Add'}</button></div>
-        {profile.passport.number || profile.passport.expiryDate ? (
+        <div className="section-h"><h2>Passport reminder</h2><button className="btn soft sm" type="button" onClick={() => setSheet('passport')}>{profile.passport.expiryDate ? 'Edit' : 'Add'}</button></div>
+        {profile.passport.expiryDate ? (
           <PassportCard profile={profile} />
         ) : (
           <button type="button" className="emptybox" style={{ background: 'none', font: 'inherit', cursor: 'pointer' }} onClick={() => setSheet('passport')}>
-            <b>Add your passport</b><span>Keep the number and expiry handy, and get a warning when it has less than 6 months left.</span></button>
+            <b>Add your passport&apos;s expiry date</b><span>Get a warning before it runs out, and when it won&apos;t have 6 months left on a trip abroad. Only the date is saved, not your passport number or name.</span></button>
         )}
         {pp.state === 'soon' && <p className="alert warn"><span>Many countries need 6 months of passport validity on arrival. Renew before booking your next trip abroad.</span></p>}
       </section>
@@ -172,7 +172,7 @@ export default function ProfilePage() {
           <Link className="btn ghost sm" href="/new">Import a trip</Link>
           <button className="btn ghost sm" type="button" onClick={exportAll} disabled={!trips.length}>Copy backup of all trips</button>
         </div>
-        <p className="hint">Your trips and profile are private to your account. Passport details are stored in your account so you can see them on any device. <Link href="/privacy">Privacy</Link></p>
+        <p className="hint">Your trips and profile are private to your account. Only your passport's expiry date is kept, for the reminder. <Link href="/privacy">Privacy</Link></p>
         <button className="btn ghost block" type="button" onClick={downloadMyData}>Download my data</button>
         <InstallRow />
         <Link className="btn ghost block" href="/new?import=1">Import a trip from backup data</Link>
@@ -195,7 +195,7 @@ export default function ProfilePage() {
         </Sheet>
       )}
       {sheet === 'about' && <AboutSheet profile={profile} fallbackName={name} onSave={p => { saveProfile(p); setSheet(''); }} onClose={() => setSheet('')} />}
-      {sheet === 'passport' && <PassportSheet profile={profile} onSave={p => { saveProfile(p); setSheet(''); toast('Passport saved.'); }} onClose={() => setSheet('')} />}
+      {sheet === 'passport' && <PassportSheet profile={profile} onSave={p => { saveProfile(p); setSheet(''); toast('Passport reminder saved.'); }} onClose={() => setSheet('')} />}
       {sheet === 'visa' && <VisaSheet onSave={v => { set(p => { p.visas.push(v); }); setSheet(''); }} onClose={() => setSheet('')} />}
       {sheet === 'emergency' && <EmergencySheet profile={profile} onSave={p => { saveProfile(p); setSheet(''); }} onClose={() => setSheet('')} />}
     </>
@@ -222,18 +222,13 @@ function PassportSheet({ profile, onSave, onClose }: { profile: Profile; onSave:
   const [pick, setPick] = useState(false);
   const [err, setErr] = useState('');
   return (
-    <Sheet title="Passport" onClose={onClose}>
+    <Sheet title="Passport reminder" onClose={onClose}>
       <div className="field"><span className="label">Issuing country</span><CountryButton code={pp.country} onClick={() => setPick(true)} /></div>
-      <div className="field"><label className="label" htmlFor="pName">Full name (as on passport)</label><input id="pName" type="text" autoCapitalize="characters" value={pp.fullName} onChange={e => setPp({ ...pp, fullName: e.target.value })} /></div>
-      <div className="field"><label className="label" htmlFor="pNo">Passport number</label><input id="pNo" type="text" autoCapitalize="characters" autoComplete="off" value={pp.number} onChange={e => setPp({ ...pp, number: e.target.value.toUpperCase() })} /></div>
-      <div className="row">
-        <div className="field"><label className="label" htmlFor="pIss">Date of issue</label><input id="pIss" type="date" value={pp.issueDate} onChange={e => setPp({ ...pp, issueDate: e.target.value })} /></div>
-        <div className="field"><label className="label" htmlFor="pExp">Expiry date</label><input id="pExp" type="date" value={pp.expiryDate} onChange={e => setPp({ ...pp, expiryDate: e.target.value })} /></div>
-      </div>
-      <p className="hint">Saved privately to your account. Only you can see it.</p>
+      <div className="field"><label className="label" htmlFor="pExp">Expiry date</label><input id="pExp" type="date" value={pp.expiryDate} onChange={e => setPp({ ...pp, expiryDate: e.target.value })} /></div>
+      <p className="hint">Only the country and expiry date are saved, privately to your account. We don&apos;t keep your passport number, name or birthday.</p>
       <p className="err" role="alert">{err}</p>
       <button className="btn block" type="button" onClick={() => {
-        if (pp.issueDate && pp.expiryDate && pp.expiryDate <= pp.issueDate) return setErr('The expiry date must be after the issue date.');
+        if (!pp.expiryDate) return setErr('Enter the expiry date.');
         onSave({ ...profile, passport: pp });
       }}>Save passport</button>
       {pick && <CountryPicker value={pp.country} title="Issuing country" onClose={() => setPick(false)} onPick={c => { setPp({ ...pp, country: c }); setPick(false); }} />}

@@ -26,6 +26,7 @@ import { BudgetCard, BudgetSheet, ChecklistCard, Confetti, CoverField, PaySheet,
 import { ADD_EVENT } from './BottomNav';
 import { AwayNote, ManyPayers, PresenceField } from './Presence';
 import { AttentionCard } from './Attention';
+import { TravelDocsCard } from './TravelDocs';
 import { InstallmentFields, InstallmentsCard, InstNote, type PayReq } from './Installments';
 
 const SYNC_TEXT: Record<string, string> = { idle: '', saving: 'Saving…', saved: 'Saved', offline: 'Offline · will sync', error: 'Not saved' };
@@ -113,6 +114,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
       {tab === 'overview' && (
         <div className="ov-grid">
           <AttentionCard T={T} update={update} onPay={setPaying} onSettle={() => { setTab('settle'); window.scrollTo({ top: 0 }); }} />
+          <TravelDocsCard T={T} />
           <FlightsCard T={T} update={update} quiet={isLocal(T)} />
           <BudgetCard T={T} onEdit={() => setSheet('budget')} />
           <FundCard T={T} update={update} onSetup={() => setSheet('fund')} />

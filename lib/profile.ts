@@ -14,7 +14,8 @@ export interface Profile {
   displayName: string;
   homeCity: string;
   nationality: string; // ISO alpha-2
-  passport: { fullName: string; number: string; country: string; issueDate: string; expiryDate: string };
+  /** Only what's needed for the expiry reminder. No passport number, name or birthday is kept. */
+  passport: { country: string; expiryDate: string };
   visas: Visa[];
   emergency: { name: string; relation: string; phone: string };
   visitedCountries: string[]; // countries visited before using the app
@@ -38,7 +39,8 @@ export function normalizeProfile(raw: any): Profile {
     displayName: s(p.displayName),
     homeCity: s(p.homeCity),
     nationality: /^[A-Z]{2}$/.test(p.nationality) ? p.nationality : 'PH',
-    passport: { fullName: s(pp.fullName), number: s(pp.number), country: /^[A-Z]{2}$/.test(pp.country) ? pp.country : 'PH', issueDate: d(pp.issueDate), expiryDate: d(pp.expiryDate) },
+    // Older versions also kept the number, name and issue date; those are dropped here.
+    passport: { country: /^[A-Z]{2}$/.test(pp.country) ? pp.country : 'PH', expiryDate: d(pp.expiryDate) },
     visas: (Array.isArray(p.visas) ? p.visas : [])
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       .filter((v: any) => v && /^[A-Z]{2}$/.test(v.country))
@@ -78,7 +80,6 @@ export function passportState(p: Profile, on?: string): { state: DocState; days:
   return { state: 'ok', days };
 }
 
-export const maskNumber = (n: string) => (n.length <= 3 ? n : '•'.repeat(Math.max(0, n.length - 3)) + n.slice(-3));
 
 /* ---------- storage ---------- */
 export type ProfileSync = 'idle' | 'saving' | 'saved' | 'offline' | 'error' | 'needs-setup';

@@ -17,7 +17,7 @@ export default function PrivacyPage() {
         <li><b>Flights:</b> airline, flight number, airports, terminals and times you add.</li>
         <li><b>Photos and files you upload:</b> trip cover photos, receipt photos, payment proof (such as a GCash or bank screenshot) and payment QR codes.</li>
         <li><b>Comments and activity:</b> comments on expenses and a short log of changes (for example, &ldquo;Ana added Dinner&rdquo;), so everyone on a trip can see what changed.</li>
-        <li><b>Profile details you choose to add:</b> home city, nationality, passport details (name, number, issue and expiry dates), visas, an emergency contact, and places you mark as visited. These are sensitive personal information under the Data Privacy Act, and they are always optional.</li>
+        <li><b>Profile details you choose to add:</b> home city, nationality, your passport&apos;s issuing country and expiry date (for the expiry reminder; we don&apos;t keep your passport number, name or birthday), visas you hold (country, type and expiry), an emergency contact, and places you mark as visited. All of these are optional.</li>
         <li><b>Notifications:</b> if you turn on push notifications, your browser gives us a subscription address so we can send you alerts (for example, a new expense or a flight reminder). It doesn&apos;t include your phone number or contacts.</li>
         <li><b>Error reports:</b> if the app crashes or something fails, it sends a short report: the error message, the page, your browser and device type, and the app version. Reports don&apos;t include your trip data.</li>
       </ul>
@@ -28,7 +28,7 @@ export default function PrivacyPage() {
       <h2>Who can see it</h2>
       <ul>
         <li><b>People on your trip</b> can see and edit that trip&apos;s details, expenses, payments, photos, receipts, comments and activity. Anyone with a trip&apos;s invite link can join it, so only share the link with people you trust. The trip owner can turn the link off and remove members.</li>
-        <li><b>Your profile, passport details, visas and emergency contact</b> are visible only to you. They are never shown to other users, even people on the same trip.</li>
+        <li><b>Your profile, passport expiry, visas and emergency contact</b> are visible only to you. They are never shown to other users, even people on the same trip.</li>
         <li><b>Error reports</b> are readable only by the app owner.</li>
       </ul>
 
@@ -49,7 +49,7 @@ export default function PrivacyPage() {
       <p>Under the Data Privacy Act you can ask what data we hold about you, get a copy, correct it, object to its use, or have it deleted. You can see and correct most of it directly in the app, download a trip as a report, and download all your data in one file from Profile → Download my data. You can also complain to the National Privacy Commission (privacy.gov.ph).</p>
 
       <h2>Deleting your data</h2>
-      <p>You can delete any expense, payment, photo or trip inside the app. To delete your account and all its data, go to <b>Profile → Delete my account</b>, or open <Link href="/delete-account">mytrip-ledger.vercel.app/delete-account</Link>. This removes your profile, passport details, notification subscriptions, the trips you created and their photos, and your place on trips others shared with you. If you can&apos;t sign in, contact the app owner using the support email shown on Google&apos;s sign-in screen.</p>
+      <p>You can delete any expense, payment, photo or trip inside the app. To delete your account and all its data, go to <b>Profile → Delete my account</b>, or open <Link href="/delete-account">mytrip-ledger.vercel.app/delete-account</Link>. This removes your profile, passport expiry, notification subscriptions, the trips you created and their photos, and your place on trips others shared with you. If you can&apos;t sign in, contact the app owner using the support email shown on Google&apos;s sign-in screen.</p>
 
       <h2>Changes</h2>
       <p>If this policy changes, we&apos;ll update the date at the top of this page.</p>

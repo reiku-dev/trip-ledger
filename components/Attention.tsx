@@ -2,6 +2,9 @@
 
 import { instRows, money, settle, todayYmd, toConfirm, ymdToMs, type Trip } from '@/lib/ledger';
 import { useInstPay, type PayReq } from './Installments';
+import { useApp } from '@/app/providers';
+import { isAbroad, passportForTrip, visaFor } from '@/lib/visa';
+import { countryName } from '@/lib/countries';
 
 type Update = (fn: (t: Trip) => void) => void;
 const day = (d: string) => new Date(ymdToMs(d)).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
@@ -10,6 +13,7 @@ const inDays = (d: string) => Math.round((ymdToMs(d) - ymdToMs(todayYmd())) / 86
 /** Top of a trip's Overview: the few things you need to act on, each with its button. Hidden when there's nothing. */
 export function AttentionCard({ T, update, onPay, onSettle }: { T: Trip; update: Update; onPay: (p: PayReq) => void; onSettle: () => void }) {
   const pay = useInstPay(T, update, onPay);
+  const { profile } = useApp();
   const me = T.me;
   if (!me) return null;
   const items: { key: string; late?: boolean; title: string; sub: string; amt?: string; act: React.ReactNode }[] = [];
@@ -38,6 +42,15 @@ export function AttentionCard({ T, update, onPay, onSettle }: { T: Trip; update:
       amt: conf.every(p => p.cur === conf[0].cur) ? money(T, total, conf[0].cur) : undefined,
       act: <button type="button" className="btn sm" onClick={onSettle}>Review</button>,
     });
+  }
+  // Before a trip abroad: passport too close to expiry, or a visa still to get (within 2 months of leaving)
+  const start = T.startDate, untilStart = start ? inDays(start) : null;
+  if (isAbroad(T, profile) && untilStart !== null && untilStart >= 0) {
+    const pp = passportForTrip(T, profile);
+    if (pp.state === 'short' || pp.state === 'expired')
+      items.push({ key: 'pp', late: true, title: 'Renew your passport', sub: pp.state === 'expired' ? 'It expires before the trip ends' : 'Less than 6 months left after the trip', act: <a className="btn sm soft" href="https://passport.gov.ph" target="_blank" rel="noopener noreferrer">DFA</a> });
+    if (untilStart <= 60) for (const v of visaFor(T, profile).filter(x => x.status === 'needed'))
+      items.push({ key: 'v' + v.code, title: `Visa for ${countryName(v.code)}`, sub: `Trip starts in ${untilStart} days. Got it? Save it in Profile`, act: <a className="btn sm soft" href="/profile">I have it</a> });
   }
   // After the trip: what you still owe
   const ended = !!T.endDate && T.endDate < todayYmd();
