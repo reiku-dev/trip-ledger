@@ -75,7 +75,7 @@ export function useInstPay(T: Trip, update: Update, onPay: (p: PayReq) => void) 
     if (!r.next) return;
     const amt = r.next.amt / 100, to = e.paid, from = r.who;
     const pay = T.accounts.find(a => a.memberName === to)?.pay;
-    if (how === 'pay' && pay?.number) return onPay({ from, to, cents: r.next.amt, pay, cur: e.cur, forId: e.id });
+    if (how === 'pay' && (pay?.number || pay?.qr)) return onPay({ from, to, cents: r.next.amt, pay, cur: e.cur, forId: e.id });
     const pending = how === 'got' ? false : needsConfirm(T, to), pid = newId();
     update(x => { x.payments.push({ id: pid, from, to, amt, cur: e.cur, at: Date.now(), fund: false, pending, ref: '', proof: '', by: T.me, for: e.id }); });
     if (pending) void ping(sb, store ? () => store.flushNow() : undefined, { event: 'payment-pending', tripId: T.id, itemId: pid });

@@ -319,7 +319,7 @@ export class TripStore {
     if (error) throw new Error(error.message);
     await this.refresh();
   }
-  /** Your GCash details, copied onto every trip you're on so trip mates can pay you. */
+  /** How to pay you (GCash, Maya or bank), copied onto every trip you're on so trip mates can pay you. */
   async setMyPay(pay: PayInfo | null) {
     this.myPay = pay;
     const key = JSON.stringify(pay);

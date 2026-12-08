@@ -315,7 +315,7 @@ function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip
                       <span>{to === me ? <>Owed to <b>you</b></> : <>Pay <b>{to}</b></>}</span>
                       <span className="v">{money(T, sum / 100, V)}</span>
                     </div>
-                    {pay?.number && <div className="sg-gcash">GCash {pay.name ? `${pay.name} · ` : ''}{pay.number}</div>}
+                    {pay?.number && <div className="sg-gcash">{pay.provider || 'GCash'} · {pay.name ? `${pay.name} · ` : ''}{pay.number}</div>}
                     {rows.map(([f, , c]) => (
                       <div className={`sg-row${f === me ? ' me' : ''}`} key={f}>
                         <div className="sg-line">
@@ -327,7 +327,7 @@ function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip
                           <div className="sg-wait">⏳ {money(T, pp.reduce((s2, p) => s2 + conv(T, p.amt, p.cur, V), 0), V)} sent · waiting for {to === me ? 'you' : to} to confirm</div>
                         ) : null; })()}
                         {!T.payments.some(p => p.pending && p.from === f && p.to === to) && <div className={`sg-acts${pay ? '' : ' one'}`}>
-                          {pay && <button type="button" className="btn mango sm" onClick={() => onPay({ from: f, to, cents: c, pay })}>Pay via GCash</button>}
+                          {pay && <button type="button" className="btn mango sm" onClick={() => onPay({ from: f, to, cents: c, pay })}>{pay.qr ? 'Pay with QR' : `Pay via ${pay.provider || 'GCash'}`}</button>}
                           <button type="button" className="btn soft sm" onClick={() => {
                             const pending = needsConfirm(T, to), pid = newId();
                             update(x => { x.payments.push({ id: pid, from: f, to, amt: c / 100, cur: V, at: Date.now(), fund: false, pending, ref: '', proof: '', by: T.me, for: '' }); });

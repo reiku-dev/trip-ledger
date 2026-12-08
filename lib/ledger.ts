@@ -55,10 +55,12 @@ export interface Account {
   memberName: string; // which person in the trip this account is
   displayName: string;
   role: 'owner' | 'member';
-  pay: PayInfo | null; // how to send this person money (GCash)
+  pay: PayInfo | null; // how to send this person money (GCash, Maya or a bank)
 }
 
-export interface PayInfo { name: string; number: string; qr: string }
+/** How to send someone money: any bank or e-wallet. QR Ph codes can be scanned by any of them. */
+export interface PayInfo { name: string; number: string; qr: string; provider: string }
+export const PAY_PROVIDERS = ['GCash', 'Maya', 'GoTyme', 'SeaBank', 'MariBank', 'BPI', 'BDO', 'UnionBank', 'Metrobank', 'Landbank', 'RCBC', 'Security Bank', 'PNB', 'China Bank', 'CIMB', 'ShopeePay', 'Other bank'];
 export interface Stop { code: string; cur: string; rate: number; sym: string }
 export interface CheckItem { id: string; text: string; done: boolean }
 /** A pooled fund: everyone chips in and shared costs are paid from it. */
@@ -142,7 +144,7 @@ export function normalize(raw: any): Trip {
     ownerId: String(t.ownerId || ''),
     accounts: (Array.isArray(t.accounts) ? t.accounts : []).map((a: any) => ({ // eslint-disable-line @typescript-eslint/no-explicit-any
       userId: String(a.userId || ''), memberName: String(a.memberName || ''), displayName: String(a.displayName || ''), role: a.role === 'owner' ? 'owner' : 'member',
-      pay: a.pay && (a.pay.number || a.pay.qr) ? { name: String(a.pay.name || ''), number: String(a.pay.number || ''), qr: String(a.pay.qr || '') } : null,
+      pay: a.pay && (a.pay.number || a.pay.qr) ? { name: String(a.pay.name || ''), number: String(a.pay.number || ''), qr: String(a.pay.qr || ''), provider: String(a.pay.provider || 'GCash').slice(0, 30) } : null,
     })),
     inviteCode: String(t.inviteCode || ''),
     name: String(t.name || 'Untitled trip'),
@@ -522,7 +524,7 @@ export function defaultChecklist(T: Trip): CheckItem[] {
     ? ['Passport valid 6+ months after return', 'Visa (if needed for this country)', 'eTravel registration (within 72 hours before your flight)',
        'Travel tax paid or exemption ready', 'Flight and hotel bookings saved offline', `Cash or card for ${T.cur}`, 'eSIM, pocket WiFi or roaming',
        'Travel insurance', 'Power adapter and power bank', 'Pack clothes and toiletries']
-    : ['Valid ID', 'Bookings and tickets saved offline', 'Cash and GCash', 'Power bank and chargers', 'Pack clothes and toiletries', 'Medicine and first aid'];
+    : ['Valid ID', 'Bookings and tickets saved offline', 'Cash and e-wallet (GCash, Maya)', 'Power bank and chargers', 'Pack clothes and toiletries', 'Medicine and first aid'];
   return items.map(text => ({ id: newId(), text, done: false }));
 }
 

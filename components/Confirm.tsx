@@ -56,7 +56,7 @@ export function ConfirmCard({ T, list, update }: { T: Trip; list: Payment[]; upd
   return (
     <section className="card">
       <h2>{mine.length ? 'Confirm payments' : 'Waiting for confirmation'}</h2>
-      <p className="hint">{mine.length ? 'Check your GCash or bank first. A payment only counts once you confirm it.' : 'These count once the person paid confirms they got the money.'}</p>
+      <p className="hint">{mine.length ? 'Check your bank or e-wallet first. A payment only counts once you confirm it.' : 'These count once the person paid confirms they got the money.'}</p>
       <div className="stack" style={{ gap: 10 }}>
         {[...mine, ...others].map(p => <Row key={p.id} T={T} p={p} update={update} />)}
       </div>

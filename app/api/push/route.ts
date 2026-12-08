@@ -52,7 +52,7 @@ export async function POST(req: Request) {
     if (b.event === 'payment-pending') {
       if (!p.pending) return NextResponse.json({ ok: true, sent: 0 });
       to = byName(p.to); title = 'Payment to confirm';
-      body = `${p.from} says they paid you ${amount(p.amt, p.cur)} for ${tripName}. Check your GCash, then tap to confirm.`;
+      body = `${p.from} says they paid you ${amount(p.amt, p.cur)} for ${tripName}. Check your bank or e-wallet, then tap to confirm.`;
     } else {
       if (p.pending || mine.member_name !== p.to) return NextResponse.json({ ok: true, sent: 0 });
       to = byName(p.from); title = 'Payment confirmed';

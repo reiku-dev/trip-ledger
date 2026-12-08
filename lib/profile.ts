@@ -21,7 +21,8 @@ export interface Profile {
   visitedCountries: string[]; // countries visited before using the app
   visitedProvinces: string[]; // PH provinces visited before using the app
   photo: string; // small JPEG data URL, '' = none
-  gcash: { name: string; number: string; qr: string }; // qr = storage path
+  /** How friends pay you back. Kept under its old name `gcash`; any bank or e-wallet now. qr = storage path. */
+  gcash: { name: string; number: string; qr: string; provider: string };
   appearance: { mode: Mode };
   updatedAt: number;
 }
@@ -49,7 +50,7 @@ export function normalizeProfile(raw: any): Profile {
     emergency: { name: s(em.name), relation: s(em.relation), phone: s(em.phone) },
     visitedCountries: arr(p.visitedCountries),
     visitedProvinces: arr(p.visitedProvinces),
-    gcash: { name: s(p.gcash?.name), number: s(p.gcash?.number), qr: s(p.gcash?.qr) },
+    gcash: { name: s(p.gcash?.name), number: s(p.gcash?.number), qr: s(p.gcash?.qr), provider: s(p.gcash?.provider).slice(0, 30) || 'GCash' },
     photo: typeof p.photo === 'string' && p.photo.startsWith('data:image/') && p.photo.length < 300000 ? p.photo : '',
     appearance: {
       // People who picked Night Market start in dark mode.

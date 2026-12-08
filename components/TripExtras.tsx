@@ -1,6 +1,6 @@
 'use client';
 
-// Trip screen extras: budget, before-you-go checklist, receipts, GCash pay sheet, cover photo, confetti.
+// Trip screen extras: budget, before-you-go checklist, receipts, pay sheet (QR), cover photo, confetti.
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/app/providers';
 import { alt, conv, daysLeft, defaultChecklist, grandTotal, isLocal, money, needsConfirm, newId, symOf, tripCurs, type PayInfo, type Trip } from '@/lib/ledger';
@@ -195,7 +195,7 @@ export function CoverField({ T, update }: { T: Trip; update: Update }) {
   );
 }
 
-/* ---------- GCash pay sheet ---------- */
+/* ---------- Pay sheet: their QR (any bank or e-wallet) ---------- */
 export function PaySheet({ T, from, to, cents, pay, cur, onPaid, onClose }: {
   T: Trip; from: string; to: string; cents: number; pay: PayInfo; cur?: string; forId?: string; onPaid: (p: { id: string; ref: string; proof: string }) => void; onClose: () => void;
 }) {
@@ -221,8 +221,8 @@ export function PaySheet({ T, from, to, cents, pay, cur, onPaid, onClose }: {
   }
   if (step === 'proof') return (
     <Sheet title={confirm ? `Send to ${to} to confirm` : 'Mark as paid'} onClose={onClose}>
-      <p>{from} paid <b className="num">{money(T, pesos, 'PHP')}</b> to {to}.{confirm && ` ${to} will check their GCash and confirm. Until then it shows as pending.`}</p>
-      <div className="field"><label className="label" htmlFor="pRef">GCash reference no. (optional)</label>
+      <p>{from} paid <b className="num">{money(T, pesos, 'PHP')}</b> to {to}.{confirm && ` ${to} will check their account and confirm. Until then it shows as pending.`}</p>
+      <div className="field"><label className="label" htmlFor="pRef">Reference no. (optional)</label>
         <input id="pRef" type="text" inputMode="numeric" placeholder="e.g. 9012 345 678901" value={ref} maxLength={40} onChange={e => setRef(e.target.value)} /></div>
       {snap.media && (
         <div className="field"><span className="label">Screenshot of the receipt (optional)</span>
@@ -240,8 +240,8 @@ export function PaySheet({ T, from, to, cents, pay, cur, onPaid, onClose }: {
   return (
     <Sheet title={`Pay ${to}`} onClose={onClose}>
       <div className="paycard">
-        <div className="paycard-h">GCash</div>
-        {pay.qr ? (qr ? <img className="qr" src={qr} alt={`${to}'s GCash QR code`} /> : <div className="qr" />) : null}
+        <div className="paycard-h">{pay.provider || 'GCash'}</div>
+        {pay.qr ? (qr ? <img className="qr" src={qr} alt={`${to}'s ${pay.provider || 'payment'} QR code`} /> : <div className="qr" />) : null}
         <div className="paycard-name">{pay.name || to}</div>
         {pay.number && <button type="button" className="paycard-no" onClick={() => copy(pay.number.replace(/\s+/g, ''), 'Number')}>{pay.number} <span>Copy</span></button>}
       </div>
@@ -250,7 +250,7 @@ export function PaySheet({ T, from, to, cents, pay, cur, onPaid, onClose }: {
           {V !== 'PHP' && <span className="hint num"> ({money(T, cents / 100, V)})</span>}</span>
         <button type="button" className="btn ghost sm" onClick={() => copy(pesos.toFixed(2), 'Amount')}>Copy amount</button>
       </div>
-      <p className="hint">Open GCash → Send or Scan QR. GCash sends in pesos, so use the peso amount. After paying, tap the button below.</p>
+      <p className="hint">{pay.qr ? 'Scan the QR with any bank or e-wallet app (GCash, Maya, BPI, BDO and others all read QR Ph codes), and send the peso amount.' : `Send the peso amount to their ${pay.provider || 'GCash'} ${/^(GCash|Maya|ShopeePay)$/.test(pay.provider) ? 'number' : 'account'}.`} After paying, tap the button below.</p>
       <button type="button" className="btn mango block" onClick={() => setStep('proof')}>I&apos;ve paid</button>
     </Sheet>
   );
