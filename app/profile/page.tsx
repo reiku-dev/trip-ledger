@@ -48,6 +48,17 @@ export default function ProfilePage() {
   const set = (fn: (p: Profile) => void) => { const p = structuredClone(profile); fn(p); saveProfile(p); };
   const name = profile.displayName || String(user.user_metadata?.full_name || user.user_metadata?.name || '');
 
+  /** Everything about you in one file: your profile and all your trips (the trips part can be imported again). */
+  function downloadMyData() {
+    const data = { app: 'tripledger-all', v: 1, exportedAt: new Date().toISOString(), account: { email: user?.email ?? '' }, profile, trips: trips.map(t => JSON.parse(backupText(t)).trip) };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `trip-ledger-data-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('Downloaded. The file includes your passport details, so keep it somewhere safe.');
+  }
+
   async function exportAll() {
     const txt = JSON.stringify({ app: 'tripledger-all', v: 1, trips: trips.map(t => JSON.parse(backupText(t)).trip) });
     try { await navigator.clipboard.writeText(txt); toast(`Copied ${trips.length} trips.`); } catch { toast('Couldn’t copy. Open each trip’s settings and use Copy backup data.'); }
@@ -162,6 +173,7 @@ export default function ProfilePage() {
           <button className="btn ghost sm" type="button" onClick={exportAll} disabled={!trips.length}>Copy backup of all trips</button>
         </div>
         <p className="hint">Your trips and profile are private to your account. Passport details are stored in your account so you can see them on any device. <Link href="/privacy">Privacy</Link></p>
+        <button className="btn ghost block" type="button" onClick={downloadMyData}>Download my data</button>
         <InstallRow />
         <Link className="btn ghost block" href="/new?import=1">Import a trip from backup data</Link>
         <button className="btn ghost block" type="button" onClick={signOut}>Sign out</button>

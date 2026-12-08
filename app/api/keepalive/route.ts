@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from '@/lib/supabase/client';
 import { pushConfig, sendTo } from '@/lib/push-server';
 import { instRows, money, normalize } from '@/lib/ledger';
+import { cleanupPhotos } from '@/lib/cleanup-server';
 
 type TripData = { name?: string; countryCode?: string; members?: string[]; flights?: Fl[] };
 type Fl = { airline?: string; number?: string; from?: string; to?: string; date?: string; dep?: string; terminal?: string; who?: string[] };
@@ -71,6 +72,9 @@ async function installmentReminders() {
 // The query runs as an anonymous visitor, so Row Level Security returns no rows: it reads nothing private.
 export const dynamic = 'force-dynamic';
 
+// Reminders and photo cleanup can take a while.
+export const maxDuration = 60;
+
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (secret && request.headers.get('authorization') !== `Bearer ${secret}`) {
@@ -85,5 +89,7 @@ export async function GET(request: Request) {
   if (error) return NextResponse.json({ ok: false, error: error.message, ms }, { status: 502 });
   const flights = await flightReminders().catch(() => -1);
   const installments = await installmentReminders().catch(() => -1);
-  return NextResponse.json({ ok: true, ms, flights, installments, at: new Date().toISOString() });
+  const cfg = pushConfig();
+  const photosRemoved = cfg ? await cleanupPhotos(cfg.admin).catch(() => -1) : -1;
+  return NextResponse.json({ ok: true, ms, flights, installments, photosRemoved, at: new Date().toISOString() });
 }

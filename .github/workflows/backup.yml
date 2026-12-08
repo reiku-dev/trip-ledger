@@ -1,0 +1,65 @@
+# Nightly database backup, encrypted, kept as a GitHub Actions artifact for 14 days.
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_URL    Supabase → Connect → Session pooler connection string, with your database password filled in
+#   BACKUP_PASSPHRASE  any long passphrase; keep a copy somewhere safe, you need it to open a backup
+# How to restore: docs/backups.md
+name: Nightly backup
+
+on:
+  schedule:
+    - cron: '17 18 * * *' # 2:17 AM Manila time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check secrets
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DB" ] || [ -z "$PASS" ]; then
+            echo "::error::Add the SUPABASE_DB_URL and BACKUP_PASSPHRASE repository secrets (see docs/backups.md)."
+            exit 1
+          fi
+
+      - name: Install pg_dump 17
+        run: |
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Dump the database
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          mkdir backup
+          PG=/usr/lib/postgresql/17/bin
+          # The app's tables and data
+          $PG/pg_dump "$DB" --schema=public --no-owner --no-privileges -f backup/public.sql
+          # Sign-in accounts, so trips stay linked to the right people after a restore
+          $PG/pg_dump "$DB" --data-only --table=auth.users --table=auth.identities --no-owner --no-privileges -f backup/auth.sql
+          date -u +%FT%TZ > backup/taken-at.txt
+          tar czf backup.tar.gz backup
+          ls -lh backup.tar.gz
+
+      - name: Encrypt
+        env:
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 -o trip-ledger-backup.tar.gz.gpg backup.tar.gz
+          rm -rf backup backup.tar.gz
+
+      - name: Keep for 14 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: trip-ledger-backup-${{ github.run_id }}
+          path: trip-ledger-backup.tar.gz.gpg
+          retention-days: 14
+          if-no-files-found: error
