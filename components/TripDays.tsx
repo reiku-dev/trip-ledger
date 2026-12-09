@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { dailySpend, money, newId, todayYmd, type DayNote, type PlanItem, type Trip } from '@/lib/ledger';
+import { dailySpend, dailySpending, money, newId, todayYmd, type DayNote, type PlanItem, type Trip } from '@/lib/ledger';
+import { categoryOf } from '@/lib/categories';
 import { Sheet } from './ui';
 import { FlightRow, sortFlights } from './Flights';
 import { tripWeather, wxIcon, type DayWx } from '@/lib/weather';
@@ -42,7 +43,9 @@ export function DaysTab({ T, update, onSettings }: { T: Trip; update: Update; on
     </section>
   );
 
-  const max = Math.max(1, ...days.map(d => by[d]));
+  const trend = dailySpending(T, today);
+  const cats = new Map(trend.days.map(x => [x.day, x.cats]));
+  const max = Math.max(1, trend.avg, ...days.map(d => by[d]));
   const top = days.reduce((a, d) => (by[d] > by[a] ? d : a), days[0]);
   const go = (d: string) => refs.current[d]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -51,15 +54,19 @@ export function DaysTab({ T, update, onSettings }: { T: Trip; update: Update; on
       <section className="card">
         <div className="between"><h2>Spending by day</h2><span className="hint">tap a day</span></div>
         <div className="daychart" role="list" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(22px, 1fr))` }}>
+          {trend.avg > 0 && <span className="avgline" style={{ bottom: `calc(20px + ${(trend.avg / max).toFixed(4)} * (100% - 20px))` }} aria-hidden="true" />}
           {days.map((d, i) => (
             <button type="button" role="listitem" key={d} className={`${d === top && by[d] ? 'top' : ''} ${d === today ? 'today' : ''}`} onClick={() => go(d)}
               aria-label={`Day ${i + 1}, ${dayLabel(d)}: ${money(T, by[d] / 100, V)}`}>
-              <span className="bar"><i style={{ height: `${by[d] ? Math.max(6, (by[d] / max) * 100) : 0}%` }} /></span>
+              <span className="bar"><i style={{ height: `${by[d] ? Math.max(6, (by[d] / max) * 100) : 0}%` }}>
+                {Object.entries(cats.get(d) ?? {}).sort((a, b) => b[1] - a[1]).map(([c, v]) => <b key={c} style={{ flexGrow: v, background: categoryOf(c).color }} />)}
+              </i></span>
               <span className="d">{i + 1}</span>
             </button>
           ))}
         </div>
-        {by[top] > 0 && <p className="hint">Biggest day: <b>Day {days.indexOf(top) + 1}</b> ({dayLabel(top)}), {money(T, by[top] / 100, V)}</p>}
+        {by[top] > 0 && <p className="hint">Biggest day: <b>Day {days.indexOf(top) + 1}</b> ({dayLabel(top)}), {money(T, by[top] / 100, V)}. Daily average so far (dashed line): {money(T, trend.avg / 100, V)}.</p>}
+        {days.includes(today) && trend.avg > 0 && <p className="hint">Today: {money(T, trend.todayTotal / 100, V)}, {trend.todayTotal > trend.avg ? `${Math.round((trend.todayTotal / trend.avg - 1) * 100)}% above` : trend.todayTotal < trend.avg ? `${Math.round((1 - trend.todayTotal / trend.avg) * 100)}% below` : 'right at'} your average.</p>}
         {other > 0 && <p className="hint">{money(T, other / 100, V)} is dated outside the trip. Edit an expense to change its date.</p>}
       </section>
 
