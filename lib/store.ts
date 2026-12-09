@@ -38,15 +38,34 @@ type Op =
   | { k: 'item'; tripId: string; id: string; kind: ItemKind; data: Expense | Payment | Comment | LogEntry }
   | { k: 'delitem'; tripId: string; id: string }
   | { k: 'me'; tripId: string; name: string }
-  | { k: 'legacy'; id: string; data: Trip };
+  | { k: 'legacy'; id: string; data: Trip }
+  /** A server function that rewrites many items at once (rename, common fund). `fallback` = the same change as item
+   *  upserts, used only while the function doesn't exist yet (0011_security_hardening.sql not run). */
+  | { k: 'rpc'; tripId: string; id: string; fn: ServerFn; args: Record<string, unknown>; fallback: ItemOp[] };
+type ItemOp = Extract<Op, { k: 'item' }>;
+export type ServerFn = 'rename_member' | 'sync_fund_items';
+export type SaveOpts = { server?: { fn: ServerFn; args: Record<string, unknown> } };
 
 const isNetworkError = (e: { message?: string }) =>
   (typeof navigator !== 'undefined' && navigator.onLine === false) || /fetch|network|load failed|timed? ?out/i.test(e.message || '');
 const missingTable = (e: { code?: string; message?: string }) =>
   e.code === '42P01' || e.code === 'PGRST205' || /does not exist|could not find the table/i.test(e.message || '');
+const newOpId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const opKey = (o: Op) =>
-  o.k === 'item' || o.k === 'delitem' ? `item:${o.tripId}:${o.id}` : o.k === 'me' ? `me:${o.tripId}` : `${o.k === 'legacy' ? 'trip' : o.k}:${o.id}`;
+  o.k === 'item' || o.k === 'delitem' ? `item:${o.tripId}:${o.id}` : o.k === 'me' ? `me:${o.tripId}` : o.k === 'rpc' ? `rpc:${o.tripId}:${o.id}` : `${o.k === 'legacy' ? 'trip' : o.k}:${o.id}`;
+const missingFn = (e: { code?: string; message?: string }) =>
+  e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message || '');
+/** The server refused this change (not allowed, or not valid). Retrying won't help. */
+export const refused = (e: { code?: string; message?: string }) =>
+  e.code === '42501' || e.code === '22023' || /owner_only|denied:|invalid:|row-level security|permission denied/i.test(e.message || '');
+export function refusalNotice(e: { message?: string }) {
+  const m = e.message || '';
+  const said = m.match(/(?:owner_only|denied|invalid):\s*(.+)$/);
+  if (said) return (/^invalid/.test(m.slice(said.index)) ? 'Couldn’t save: ' : '') + said[1].trim().replace(/^./, c => c.toUpperCase()).replace(/\.?$/, '.');
+  if (/row-level security|permission denied/i.test(m)) return 'You can’t change that. Only the trip owner, whoever added it, or the people it’s about can.';
+  return 'That change wasn’t saved.';
+}
 const opTrip = (o: Op) => ('tripId' in o ? o.tripId : o.id);
 
 /* ----- Sending only what changed in a trip's details, so the server can merge edits from several people ----- */
@@ -244,8 +263,9 @@ export class TripStore {
   }
 
   /** Save a whole trip; only what changed is sent. */
-  save(t: Trip) {
+  save(t: Trip, opts: SaveOpts = {}) {
     const prev = this.trips[t.id];
+    const viaServer: ItemOp[] = [];
     if (!this.sharing) this.queue({ k: 'legacy', id: t.id, data: t });
     else {
       const meta = tripMeta(t) as unknown as Record<string, unknown>;
@@ -264,7 +284,12 @@ export class TripStore {
       }
       const diff = (kind: ItemKind, now: { id: string }[], before: { id: string }[]) => {
         const old = new Map(before.map(x => [x.id, x]));
-        for (const x of now) if (!same(x, old.get(x.id))) this.queue({ k: 'item', tripId: t.id, id: x.id, kind, data: x as Expense });
+        for (const x of now) {
+          if (same(x, old.get(x.id))) continue;
+          const op: ItemOp = { k: 'item', tripId: t.id, id: x.id, kind, data: x as Expense };
+          // Edits to existing items that a server function makes for everyone (rename, fund) go with that call.
+          if (opts.server && old.has(x.id)) viaServer.push(op); else this.queue(op);
+        }
         const keep = new Set(now.map(x => x.id));
         for (const x of before) if (!keep.has(x.id)) this.queue({ k: 'delitem', tripId: t.id, id: x.id });
       };
@@ -277,6 +302,7 @@ export class TripStore {
         diff('comment', t.comments, prev?.comments ?? []);
         diff('log', t.log, prev?.log ?? []);
       }
+      if (opts.server) this.queue({ k: 'rpc', tripId: t.id, id: newOpId(), fn: opts.server.fn, args: { t: t.id, ...opts.server.args }, fallback: viaServer });
     }
     if (!prev && !t.ownerId) t = { ...t, ownerId: this.uid, accounts: [{ userId: this.uid, memberName: t.me, displayName: this.displayName, role: 'owner', pay: this.myPay }] };
     this.trips = { ...this.trips, [t.id]: t };
@@ -369,7 +395,7 @@ export class TripStore {
     if (error) throw new Error(/invalid_code/.test(error.message) ? 'This invite link has expired. Ask for a new one.' : error.message);
     const tripId = String(data);
     const { error: e2 } = await this.sb.from('trip_members').update(this.media && this.myPay ? { member_name: memberName, pay: this.myPay } : { member_name: memberName }).eq('trip_id', tripId).eq('user_id', this.uid);
-    if (e2) throw new Error(e2.message);
+    if (e2) throw new Error(refused(e2) ? refusalNotice(e2) : e2.message);
     await this.refresh();
     return tripId;
   }
@@ -391,7 +417,7 @@ export class TripStore {
     });
     return this.flushing;
   }
-  private async run(op: Op) {
+  private async run(op: Op): Promise<{ code?: string; message: string } | null> {
     const sb = this.sb, now = new Date().toISOString();
     switch (op.k) {
       case 'trip': {
@@ -427,6 +453,13 @@ export class TripStore {
         return (await sb.from('trip_members').delete().eq('trip_id', op.id).eq('user_id', this.uid)).error;
       case 'legacy':
         return (await sb.from('trips').upsert({ id: op.id, user_id: this.uid, data: op.data, updated_at: now })).error;
+      case 'rpc': {
+        const r = await sb.rpc(op.fn, op.args);
+        if (!r.error || !missingFn(r.error)) return r.error;
+        // 0011 hasn't been run yet: save the edited items one by one, like before.
+        for (const it of op.fallback) { const e = await this.run(it); if (e) return e; }
+        return null;
+      }
     }
   }
   private async push(): Promise<void> {
@@ -445,9 +478,10 @@ export class TripStore {
         this.social = false;
         error = null;
       }
-      if (error && /owner_only/.test(error.message || '')) {
-        // Only the trip owner can do that: drop the change and reload the trip as it is on the server.
-        this.notice = (error.message.split('owner_only:')[1] || 'Only the trip owner can do that.').trim().replace(/^./, c => c.toUpperCase()) + '.';
+      if (error && refused(error) && !isNetworkError(error)) {
+        // Not allowed or not valid: drop the change, say why, and reload the trip as it is on the server.
+        // (Keeping it would block everything queued behind it forever.)
+        this.notice = refusalNotice(error);
         delete this.pending[key]; this.order = this.order.filter(k => k !== key); this.writeCache();
         void this.refresh();
         continue;

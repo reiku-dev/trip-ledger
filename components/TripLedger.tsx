@@ -28,6 +28,7 @@ import { AwayNote, ManyPayers, PresenceField } from './Presence';
 import { AttentionCard } from './Attention';
 import { TravelDocsCard } from './TravelDocs';
 import { InstallmentFields, InstallmentsCard, InstNote, type PayReq } from './Installments';
+import type { SaveOpts } from '@/lib/store';
 
 const SYNC_TEXT: Record<string, string> = { idle: '', saving: 'Saving…', saved: 'Saved', offline: 'Offline · will sync', error: 'Not saved' };
 type Tab = 'overview' | 'days' | 'expenses' | 'settle' | 'me';
@@ -44,12 +45,12 @@ export default function TripLedger({ trip }: { trip: Trip }) {
   const coverUrl = useCoverUrl(trip);
   const [editId, setEditId] = useState<string | null>(null);
 
-  const update = (fn: (t: Trip) => void) => {
+  const update = (fn: (t: Trip) => void, opts?: SaveOpts) => {
     if (!store) return;
     const t = structuredClone(T);
     fn(t);
     t.updatedAt = Date.now();
-    store.save(t);
+    store.save(t, opts);
   };
 
   const total = grandTotal(T);
@@ -777,7 +778,7 @@ function ShareSection({ T }: { T: Trip }) {
 }
 
 /* ---------- Rename a person (updates every expense and payment) ---------- */
-function RenameSheet({ T, name, update, onClose }: { T: Trip; name: string; update: (fn: (t: Trip) => void) => void; onClose: () => void }) {
+function RenameSheet({ T, name, update, onClose }: { T: Trip; name: string; update: (fn: (t: Trip) => void, opts?: SaveOpts) => void; onClose: () => void }) {
   const { user, toast } = useApp();
   const [v, setV] = useState(name);
   const [err, setErr] = useState('');
@@ -799,11 +800,14 @@ function RenameSheet({ T, name, update, onClose }: { T: Trip; name: string; upda
         x.items.forEach(i => { i.who = i.who.map(r); });
       });
       t.payments.forEach(p => { p.from = r(p.from); p.to = r(p.to); });
+      // "Added by" follows the rename too, so people keep the right to edit what they added.
+      t.expenses.forEach(x => { x.by = r(x.by); }); t.payments.forEach(x => { x.by = r(x.by); });
+      t.comments.forEach(x => { x.by = r(x.by); }); t.log.forEach(x => { x.by = r(x.by); });
       if (t.fund) t.fund.holder = r(t.fund.holder);
       t.flights.forEach(f => { f.who = f.who.map(r); });
       if (t.presence[name]) { t.presence[nu] = t.presence[name]; delete t.presence[name]; }
       if (t.me === name) t.me = nu;
-    });
+    }, { server: { fn: 'rename_member', args: { old_name: name, new_name: nu } } }); // one server call renames every item
     toast(`Renamed ${name} to ${nu}.`);
     onClose();
   }
