@@ -3,9 +3,10 @@
 // Trip screen extras: budget, before-you-go checklist, receipts, pay sheet (QR), cover photo, confetti.
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/app/providers';
-import { alt, conv, daysLeft, defaultChecklist, grandTotal, isLocal, money, needsConfirm, newId, symOf, tripCurs, type PayInfo, type Trip } from '@/lib/ledger';
+import { alt, conv, dailySpending, daysLeft, defaultChecklist, grandTotal, tripDayList, isLocal, money, needsConfirm, newId, symOf, tripCurs, type PayInfo, type Trip } from '@/lib/ledger';
 import { compressImage, mediaPath, removeImage, uploadImage, useSignedUrl } from '@/lib/media';
 import { Sheet } from './ui';
+import { Gauge } from './Charts';
 import { CITY_SUGGESTIONS, PH_SPOTS } from '@/lib/cities';
 
 type Update = (fn: (t: Trip) => void) => void;
@@ -20,23 +21,29 @@ export function BudgetCard({ T, onEdit }: { T: Trip; onEdit: () => void }) {
   );
   const spent = conv(T, grandTotal(T), T.view, T.budgetCur);
   const left = T.budget - spent;
-  const pct = Math.min(100, (spent / T.budget) * 100);
+  const pct = (spent / T.budget) * 100;
   const d = daysLeft(T);
   const over = left < 0;
+  const { avg, todayTotal } = dailySpending(T);
+  const avgB = conv(T, avg / 100, T.view, T.budgetCur), todayB = conv(T, todayTotal / 100, T.view, T.budgetCur);
+  const perDay = d > 0 && !over ? left / d : 0;
+  const days = tripDayList(T).length;
+  // Will the daily average so far run past the budget by the end?
+  const projected = days && avgB ? avgB * days : 0;
   return (
     <section className="card">
       <div className="between"><h2>Budget</h2><button type="button" className="btn soft sm" onClick={onEdit}>Edit</button></div>
-      <div className="between" style={{ alignItems: 'baseline' }}>
-        <span><b className="num" style={{ fontSize: 'var(--fs-xl)' }}>{money(T, spent, T.budgetCur)}</b> <span className="muted">of {money(T, T.budget, T.budgetCur)}</span></span>
-        <span className={`num ${over ? 'neg' : 'pos'}`} style={{ fontWeight: 700 }}>{over ? `${money(T, -left, T.budgetCur)} over` : `${money(T, left, T.budgetCur)} left`}</span>
+      <Gauge pct={pct} center={money(T, spent, T.budgetCur)} sub={`of ${money(T, T.budget, T.budgetCur)} · ${Math.round(pct)}%`}
+        label={`${money(T, spent, T.budgetCur)} spent of ${money(T, T.budget, T.budgetCur)}, ${Math.round(pct)} percent`} />
+      {over ? <p className="alert bad" role="status"><b>Over budget by {money(T, -left, T.budgetCur)}</b></p>
+        : pct >= 80 ? <p className="alert warn" role="status"><b>{Math.round(pct)}% of the budget is used.</b> {money(T, left, T.budgetCur)} left{d > 0 ? ` for ${d} day${d === 1 ? '' : 's'}` : ''}.</p>
+        : projected > T.budget * 1.02 && d > 0 ? <p className="alert warn" role="status">At this pace the trip will cost about <b>{money(T, projected, T.budgetCur)}</b>, over the budget.</p> : null}
+      <div className="kpis">
+        <div><b className={`num ${over ? 'neg' : 'pos'}`}>{money(T, Math.abs(left), T.budgetCur)}</b><small>{over ? 'over' : 'left'}</small></div>
+        <div><b className="num">{avgB ? money(T, avgB, T.budgetCur) : '—'}</b><small>daily average</small></div>
+        <div><b className="num">{perDay ? money(T, perDay, T.budgetCur) : d > 0 ? '—' : money(T, todayB, T.budgetCur)}</b><small>{perDay ? `per day for ${d} day${d === 1 ? '' : 's'}` : d > 0 ? 'per day left' : 'today'}</small></div>
       </div>
-      <div className="progress" style={{ height: 12 }} role="img" aria-label={`${Math.round(pct)}% of budget used`}>
-        <span style={{ width: `${pct}%`, background: over ? 'var(--owe)' : pct > 85 ? 'var(--mango)' : 'var(--pine)' }} />
-      </div>
-      <p className="hint">
-        {over ? 'You’re over budget.' : d > 0 ? <>About <b className="num">{money(T, left / d, T.budgetCur)}</b> per day for the {d} day{d === 1 ? '' : 's'} left.</> : `${Math.round(pct)}% of the budget used.`}
-        {!isLocal(T) && ` ${alt(T, T.budget, T.budgetCur)} budget.`}
-      </p>
+      {!isLocal(T) && <p className="hint">{alt(T, T.budget, T.budgetCur)} budget.</p>}
     </section>
   );
 }

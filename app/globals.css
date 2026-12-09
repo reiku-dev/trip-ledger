@@ -1190,3 +1190,17 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--i
 .credit a { color: inherit; }
 .stay-line { margin: 8px 0 0; font-size: var(--fs-s); color: var(--muted); }
 .stay-line b { color: var(--ink); font-weight: 600; }
+
+/* Charts: donut, gauge, KPI row */
+.donut-wrap { display: flex; justify-content: center; margin: 6px 0 4px; }
+.donut .donut-c { font-family: var(--f-num); font-weight: 700; font-size: 18px; fill: var(--ink); }
+.donut .donut-s { font-size: 11px; fill: var(--muted); }
+.gauge { display: block; width: 100%; max-width: 260px; margin: 4px auto 0; }
+.gauge .gauge-c { font-family: var(--f-num); font-weight: 700; font-size: 24px; fill: var(--ink); }
+.gauge .gauge-s { font-size: 11.5px; fill: var(--muted); }
+.kpis { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); margin-top: 6px; }
+.kpis > div { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 10px 4px 2px; gap: 2px; min-width: 0; }
+.kpis > div + div { border-left: 1px solid var(--line); }
+.kpis b { font-size: var(--fs-m); }
+.kpis small { font-size: var(--fs-xs); color: var(--muted); }
+.card .alert { margin: 8px 0 0; }
