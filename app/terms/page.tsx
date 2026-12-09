@@ -17,6 +17,8 @@ export default function TermsPage() {
       <p>The app is provided as is, without guarantees of availability or accuracy. Keep a backup of important trips using &quot;Copy backup data&quot;.</p>
       <h2>Changes</h2>
       <p>These terms may be updated. Continuing to use the app means you accept the current version.</p>
+      <h2>Contact</h2>
+      <p>Questions or problems: <a href="mailto:developer.kurei@gmail.com">developer.kurei@gmail.com</a>.</p>
       <h2>Credits</h2>
       <ul>
         <li>Weather and place search: <a href="https://open-meteo.com">Open-Meteo.com</a>, data licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</li>
