@@ -135,3 +135,16 @@ describe('loading', () => {
     expect(st.getSnapshot().trips.t1.expenses).toHaveLength(2500);
   });
 });
+
+describe('joining (0012)', () => {
+  it('a wrong or expired code says so, instead of joining a trip called "null"', async () => {
+    const sb = { rpc: async () => ({ data: null, error: null }), from: () => ({}), channel: () => ({ on() { return this; }, subscribe() { return this; } }) };
+    const st = new TripStore(sb as never, UID, 'Rey');
+    await expect(st.join('nope', 'Rey')).rejects.toThrow(/expired or isn’t right/);
+  });
+  it('too many tries: a plain message', async () => {
+    const sb = { rpc: async () => ({ data: null, error: { code: '42501', message: 'denied: too many wrong invite codes. Try again in an hour' } }), channel: () => ({ on() { return this; }, subscribe() { return this; } }) };
+    const st = new TripStore(sb as never, UID, 'Rey');
+    await expect(st.preview('x')).rejects.toThrow('Too many wrong invite codes. Try again in an hour.');
+  });
+});

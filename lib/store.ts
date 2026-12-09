@@ -50,6 +50,9 @@ const isNetworkError = (e: { message?: string }) =>
   (typeof navigator !== 'undefined' && navigator.onLine === false) || /fetch|network|load failed|timed? ?out/i.test(e.message || '');
 const missingTable = (e: { code?: string; message?: string }) =>
   e.code === '42P01' || e.code === 'PGRST205' || /does not exist|could not find the table/i.test(e.message || '');
+const INVITE_DAYS = 14;
+const EXPIRED = 'This invite link has expired or isn’t right. Ask for a new one.';
+
 /** Every row of a query, page by page; stops at the first empty page. */
 async function pageAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }>, size = 1000) {
   const data: T[] = [];
@@ -131,6 +134,9 @@ export class TripStore {
   media = true;
   social = true;
   private patchRpc = true;
+  /** 0012: other people's payment details come from /api/pay, only for the people you owe. */
+  private payViaServer = false;
+  private payTimer: ReturnType<typeof setTimeout> | null = null;
   /** A one-off message for the person, e.g. when the server refused a change. */
   notice = '';
   clearNotice() { this.notice = ''; }
@@ -187,7 +193,7 @@ export class TripStore {
     this.channel = this.sb.channel(`trips:${this.uid}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, later)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_items' }, later)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_members' }, later)
+      // trip_members isn't watched: from 0012 its payment details aren't readable, and joining also changes the trip.
       .subscribe();
     void this.flush().finally(() => this.refresh());
   }
@@ -208,19 +214,27 @@ export class TripStore {
   /* ----- reads ----- */
   async refresh() {
     // Page through everything: the server sends at most 1000 rows per request and doesn't say when it cut a list short.
-    const trips = await pageAll<{ id: string; data: unknown; user_id: string; invite_code: string | null }>((a, z) => this.sb.from('trips').select('id, data, user_id, invite_code').order('id').range(a, z));
+    type TripRow = { id: string; data: unknown; user_id: string; invite_code: string | null; invite_expires_at?: string | null };
+    let trips = await pageAll<TripRow>((a, z) => this.sb.from('trips').select('id, data, user_id, invite_code, invite_expires_at').order('id').range(a, z));
+    // Before 0012 there is no invite_expires_at.
+    if (trips.error && /invite_expires_at/.test(trips.error.message || '')) {
+      trips = await pageAll<TripRow>((a, z) => this.sb.from('trips').select('id, data, user_id, invite_code').order('id').range(a, z));
+    }
     if (trips.error) return this.readFailed(trips.error);
     type Mem = { trip_id: string; user_id: string; member_name: string | null; display_name: string | null; role: string; pay?: PayInfo | null };
     const [items, mems0] = await Promise.all([
       pageAll<{ trip_id: string; id: string; kind: string; data: unknown }>((a, z) => this.sb.from('trip_items').select('trip_id, id, kind, data').order('trip_id').order('id').range(a, z)),
       pageAll<Mem>((a, z) => this.sb.from('trip_members').select('trip_id, user_id, member_name, display_name, role, pay').order('trip_id').order('user_id').range(a, z)),
     ]);
-    // Before 0005_media.sql there is no `pay` column.
+    // Before 0005_media.sql there is no `pay` column. From 0012 on, other people's `pay` can't be read directly:
+    // the app's server sends the details of the people you owe (loadPay).
     let mems = mems0;
-    if (mems0.error && /pay/.test(mems0.error.message || '')) {
+    const hidden = !!mems0.error && (mems0.error.code === '42501' || /permission denied/i.test(mems0.error.message || ''));
+    if (mems0.error && (hidden || /pay/.test(mems0.error.message || ''))) {
       mems = await pageAll<Mem>((a, z) => this.sb.from('trip_members').select('trip_id, user_id, member_name, display_name, role').order('trip_id').order('user_id').range(a, z));
-      this.media = false;
-    } else if (!mems0.error) this.media = true;
+      this.media = hidden;
+      this.payViaServer = hidden;
+    } else if (!mems0.error) { this.media = true; this.payViaServer = false; }
     const err = items.error || mems.error;
     if (err && !missingTable(err)) return this.readFailed(err);
     this.sharing = !err;
@@ -242,7 +256,7 @@ export class TripStore {
         const mine = b.a.find(a => a.userId === this.uid);
         e.sort((x, y) => ((x as Expense).at || 0) - ((y as Expense).at || 0));
         p.sort((x, y) => ((x as Payment).at || 0) - ((y as Payment).at || 0));
-        next[row.id] = normalize({ ...d, id: row.id, expenses: e, payments: p, comments: [...b.c, ...((d.comments as unknown[]) || [])], log: [...b.l, ...((d.log as unknown[]) || [])], me: mine?.memberName || d.me, ownerId: row.user_id, inviteCode: row.invite_code || '', accounts: b.a });
+        next[row.id] = normalize({ ...d, id: row.id, expenses: e, payments: p, comments: [...b.c, ...((d.comments as unknown[]) || [])], log: [...b.l, ...((d.log as unknown[]) || [])], me: mine?.memberName || d.me, ownerId: row.user_id, inviteCode: row.invite_code || '', inviteExpires: row.invite_expires_at || '', accounts: b.a });
       } catch { /* skip unreadable row */ }
     }
     // Trips with changes that haven't synced yet keep the local version.
@@ -252,11 +266,47 @@ export class TripStore {
       if (delOp) delete next[id];
       else if (this.trips[id]) next[id] = this.trips[id];
     }
+    if (this.payViaServer) {
+      // Keep the payment details we already had until the server sends fresh ones, so nothing flickers.
+      for (const id in next) {
+        const was = this.trips[id];
+        if (was && next[id] !== was) next[id] = { ...next[id], accounts: next[id].accounts.map(a => ({ ...a, pay: a.userId === this.uid ? this.myPay : was.accounts.find(x => x.userId === a.userId)?.pay ?? null })) };
+      }
+      this.schedulePay();
+    }
     this.trips = next;
     this.loaded = true;
     if (this.sync === 'offline' && !this.order.length) this.sync = 'saved';
     this.writeCache();
     this.emit();
+  }
+
+  /** 0012: ask the app's server for the payment details of the people you owe, on every trip. */
+  private schedulePay() {
+    if (this.payTimer) clearTimeout(this.payTimer);
+    this.payTimer = setTimeout(() => { this.payTimer = null; void this.loadPay(); }, 400);
+  }
+  async loadPay() {
+    const ids = Object.keys(this.trips).filter(id => this.trips[id].accounts.length > 1).slice(0, 100);
+    if (!ids.length || typeof fetch === 'undefined') return;
+    try {
+      const { data } = await this.sb.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      const r = await fetch('/api/pay', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ tripIds: ids }) });
+      if (!r.ok) return;
+      const { pays } = (await r.json()) as { pays: Record<string, Record<string, PayInfo>> };
+      const next = { ...this.trips };
+      for (const id of ids) {
+        const t = next[id];
+        if (!t) continue;
+        const got = pays?.[id] ?? {};
+        next[id] = { ...t, accounts: t.accounts.map(a => ({ ...a, pay: a.userId === this.uid ? this.myPay : got[a.memberName] ?? null })) };
+      }
+      this.trips = next;
+      this.writeCache();
+      this.emit();
+    } catch { /* offline: keep what we had */ }
   }
   private readFailed(error: { message?: string }) {
     this.loaded = true;
@@ -345,8 +395,11 @@ export class TripStore {
   async createInvite(tripId: string) {
     await this.flushNow();
     const code = Array.from(crypto.getRandomValues(new Uint8Array(9)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
-    const { error } = await this.sb.from('trips').update({ invite_code: code }).eq('id', tripId);
-    if (error) throw new Error(isNetworkError(error) ? 'You’re offline. Connect to create an invite link.' : error.message);
+    // New links work for 14 days (0012). Before 0012 there's no expiry column: save the code alone.
+    const expires = new Date(Date.now() + INVITE_DAYS * 864e5).toISOString();
+    let { error } = await this.sb.from('trips').update({ invite_code: code, invite_expires_at: expires }).eq('id', tripId);
+    if (error && /invite_expires_at/.test(error.message || '')) ({ error } = await this.sb.from('trips').update({ invite_code: code }).eq('id', tripId));
+    if (error) throw new Error(isNetworkError(error) ? 'You’re offline. Connect to create an invite link.' : refused(error) ? refusalNotice(error) : error.message);
     await this.refresh();
     return code;
   }
@@ -402,12 +455,13 @@ export class TripStore {
 
   async preview(code: string) {
     const { data, error } = await this.sb.rpc('trip_preview', { code });
-    if (error) throw new Error(isNetworkError(error) ? 'You’re offline. Connect to join the trip.' : error.message);
+    if (error) throw new Error(isNetworkError(error) ? 'You’re offline. Connect to join the trip.' : refused(error) ? refusalNotice(error) : error.message);
     return data as null | { id: string; name: string; countryCode: string; cur: string; members: string[]; taken: string[] };
   }
   async join(code: string, memberName: string) {
     const { data, error } = await this.sb.rpc('join_trip', { code, display: this.displayName || null });
-    if (error) throw new Error(/invalid_code/.test(error.message) ? 'This invite link has expired. Ask for a new one.' : error.message);
+    if (error) throw new Error(/invalid_code/.test(error.message) ? EXPIRED : refused(error) ? refusalNotice(error) : error.message);
+    if (!data) throw new Error(EXPIRED); // 0012 returns null for a wrong or expired code
     const tripId = String(data);
     const { error: e2 } = await this.sb.from('trip_members').update(this.media && this.myPay ? { member_name: memberName, pay: this.myPay } : { member_name: memberName }).eq('trip_id', tripId).eq('user_id', this.uid);
     if (e2) throw new Error(refused(e2) ? refusalNotice(e2) : e2.message);

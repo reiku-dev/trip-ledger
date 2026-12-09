@@ -82,6 +82,8 @@ export interface Trip {
   ownerId: string;
   accounts: Account[];
   inviteCode: string;
+  /** When the invite link stops working (ISO time), '' = never (links made before 0012). Not saved in the trip. */
+  inviteExpires: string;
   name: string;
   country: string;
   countryCode: string; // ISO alpha-2, '' if unknown
@@ -105,6 +107,8 @@ export interface Trip {
   cover: string; // storage path of the cover photo, '' = none
   checklist: CheckItem[];
   fund: Fund | null;
+  /** Only the trip owner can change or turn off the common fund. Left out unless it has been set. */
+  fundOwnerOnly?: boolean;
   plan: PlanItem[];
   journal: Record<string, DayNote>; // by YYYY-MM-DD
   flights: Flight[];
@@ -147,6 +151,8 @@ export function normalize(raw: any): Trip {
       pay: a.pay && (a.pay.number || a.pay.qr) ? { name: String(a.pay.name || ''), number: String(a.pay.number || ''), qr: String(a.pay.qr || ''), provider: String(a.pay.provider || 'GCash').slice(0, 30) } : null,
     })),
     inviteCode: String(t.inviteCode || ''),
+    inviteExpires: typeof t.inviteExpires === 'string' ? t.inviteExpires : '',
+    ...(typeof t.fundOwnerOnly === 'boolean' ? { fundOwnerOnly: t.fundOwnerOnly } : {}),
     name: String(t.name || 'Untitled trip'),
     country,
     countryCode,
@@ -503,10 +509,14 @@ function fromOldCalculator(S: any): Trip {
 
 /** Fields that belong to the shared trip document (not per-person or per-expense). */
 export function tripMeta(T: Trip) {
-  const { expenses, payments, comments, log, me, ownerId, accounts, inviteCode, ...meta } = T; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { expenses, payments, comments, log, me, ownerId, accounts, inviteCode, inviteExpires, ...meta } = T; // eslint-disable-line @typescript-eslint/no-unused-vars
   return meta;
 }
 export const isShared = (T: Trip) => T.accounts.length > 1 || !!T.inviteCode;
+/** The invite link exists and hasn't expired. */
+export const inviteLive = (T: Trip, now = Date.now()) => !!T.inviteCode && (!T.inviteExpires || Date.parse(T.inviteExpires) > now);
+/** Can this account change the common fund? */
+export const canManageFund = (T: Trip, userId?: string) => !T.fundOwnerOnly || isOwnerOf(T, userId);
 
 /** Days left in the trip including today (0 if it ended or has no dates). */
 export function daysLeft(T: Trip) {

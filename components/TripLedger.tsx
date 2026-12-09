@@ -7,6 +7,7 @@ import { useApp } from '@/app/providers';
 import {
   alt, backupText, conv, balances, categoryTotals, curName, expensesByDay, grandTotal, isLocal, money, myStats, newId, otherCur,
   settle, needsConfirm, toConfirm, canEditExpense, canEditPayment, isOwnerOf, summaryText, symOf, todayYmd, tripCountries, tripCurs, rateOf, tripDates, tripDayList, tripDays, ymd, ymdToMs, type Expense, type Installments, type Trip, paidByText, presentOn,
+  inviteLive,
 } from '@/lib/ledger';
 import { CATEGORIES, categoryOf, guessCategory, type CategoryId } from '@/lib/categories';
 import { countryName, flag, provinceName } from '@/lib/countries';
@@ -730,7 +731,9 @@ function ShareSection({ T }: { T: Trip }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const isOwner = isOwnerOf(T, user?.id);
-  const link = T.inviteCode ? `${typeof location !== 'undefined' ? location.origin : ''}/join?code=${T.inviteCode}` : '';
+  const live = inviteLive(T);
+  const link = live ? `${typeof location !== 'undefined' ? location.origin : ''}/join?code=${T.inviteCode}` : '';
+  const until = T.inviteExpires ? new Date(T.inviteExpires).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) : '';
   if (!snap.sharing) return (
     <div className="field"><span className="label">Share with your group</span>
       <p className="note">To share trips, run <code>supabase/migrations/0003_shared_trips.sql</code> in Supabase once.</p></div>
@@ -752,10 +755,15 @@ function ShareSection({ T }: { T: Trip }) {
             <button className="btn ghost sm" type="button" onClick={async () => { try { await navigator.clipboard.writeText(link); toast('Invite link copied.'); } catch { setErr('Copy the link above.'); } }}>Copy</button>
             {isOwner && <button className="btn ghost sm" type="button" disabled={busy} onClick={() => act(() => store!.stopInvite(T.id))}>Turn off link</button>}
           </div>
+          {until && <p className="hint">The link works until {until}.{isOwner ? ' Make a new one any time.' : ''}</p>}
         </>
       ) : (
-        isOwner ? <button className="btn soft" type="button" disabled={busy} onClick={() => act(() => store!.createInvite(T.id))}>{busy ? 'Creating…' : 'Create invite link'}</button>
-          : <p className="hint">Ask the trip owner to turn on the invite link.</p>
+        isOwner ? (
+          <>
+            {T.inviteCode && <p className="hint">The last invite link has expired.</p>}
+            <button className="btn soft" type="button" disabled={busy} onClick={() => act(() => store!.createInvite(T.id))}>{busy ? 'Creating…' : T.inviteCode ? 'Make a new invite link' : 'Create invite link'}</button>
+          </>
+        ) : <p className="hint">{T.inviteCode ? 'The invite link has expired. Ask the trip owner for a new one.' : 'Ask the trip owner to turn on the invite link.'}</p>
       )}
       {T.accounts.length > 0 && (
         <div className="list">

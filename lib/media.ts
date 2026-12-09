@@ -109,6 +109,7 @@ export async function removeImage(sb: SupabaseClient, path: string) {
 const cache = new Map<string, { url: string; exp: number }>();
 const inflight = new Map<string, Promise<string>>();
 export function signedUrl(sb: SupabaseClient, path: string): Promise<string> {
+  if (/^https:\/\//.test(path)) return Promise.resolve(path); // already a link (payment QR from /api/pay)
   const hit = cache.get(path);
   if (hit && hit.exp > Date.now()) return Promise.resolve(hit.url);
   if (inflight.has(path)) return inflight.get(path)!;
@@ -123,7 +124,7 @@ export function signedUrl(sb: SupabaseClient, path: string): Promise<string> {
 }
 
 export function useSignedUrl(sb: SupabaseClient | null, path: string | undefined) {
-  const [url, setUrl] = useState(() => (path && cache.get(path)?.url) || '');
+  const [url, setUrl] = useState(() => (path && (/^https:\/\//.test(path) ? path : cache.get(path)?.url)) || '');
   useEffect(() => {
     let alive = true;
     if (!sb || !path) { setUrl(''); return; }

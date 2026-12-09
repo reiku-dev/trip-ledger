@@ -1,4 +1,4 @@
-// Authorization tests against the real migrations (0001-0011), with Row Level Security enforced.
+// Authorization tests against the real migrations (0001-0011; 0012 has its own file), with Row Level Security enforced.
 // Each rule is checked both ways: what must still work, and what must be refused.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Sim } from './supabase-sim';
@@ -57,7 +57,7 @@ describe('before 0011: the reported holes are real', () => {
 
 describe('after 0011', () => {
   let s: Sim;
-  beforeAll(async () => { s = await Sim.create(); await seed(s); }, 60000);
+  beforeAll(async () => { s = await Sim.create('0011'); await seed(s); }, 60000);
 
   describe('trip_members', () => {
     it('refuses moving a row to another trip', async () => {

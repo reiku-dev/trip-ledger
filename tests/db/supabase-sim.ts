@@ -43,7 +43,7 @@ export function migration(file: string) {
 }
 
 export function migrationFiles(upTo = 'zzzz') {
-  return fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && f <= upTo).sort();
+  return fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && f.slice(0, 4) <= upTo.slice(0, 4)).sort();
 }
 
 export type Who = { uid: string | null; role?: 'authenticated' | 'anon' | 'service_role' };

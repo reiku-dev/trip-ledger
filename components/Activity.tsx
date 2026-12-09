@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { money, newId, type Comment, type LogEntry, type Trip } from '@/lib/ledger';
+import { isOwnerOf, money, newId, type Comment, type LogEntry, type Trip } from '@/lib/ledger';
+import { useApp } from '@/app/providers';
 import { Sheet } from './ui';
 
 type Update = (fn: (t: Trip) => void) => void;
@@ -65,7 +66,67 @@ export function ActivitySheet({ T, onClose, onOpenExpense, social }: { T: Trip; 
           ))}
         </ul>
       ) : <p className="hint">Nothing yet. When anyone adds, edits or pays, it shows up here.</p>}
+      <History T={T} />
     </Sheet>
+  );
+}
+
+type HistRow = { id: number; at: string; kind: 'expense' | 'payment'; action: 'add' | 'edit' | 'delete'; user_id: string | null;
+  before: Summary | null; after: Summary | null };
+type Summary = { desc?: string; amt?: number; cur?: string; paid?: string; from?: string; to?: string; pending?: boolean };
+
+/** For the trip owner: every expense and payment added, edited or deleted, by account, as the server recorded it (0012). */
+function History({ T }: { T: Trip }) {
+  const { sb, user } = useApp();
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<HistRow[] | null>(null);
+  const [err, setErr] = useState('');
+  const owner = !!T.ownerId && T.ownerId === user?.id && T.accounts.length > 1;
+  useEffect(() => {
+    if (!open || !sb) return;
+    let alive = true;
+    sb.from('item_history').select('id, at, kind, action, user_id, before, after').eq('trip_id', T.id).order('at', { ascending: false }).limit(200)
+      .then(({ data, error }) => {
+        if (!alive) return;
+        if (error) setErr(/item_history|does not exist|could not find/i.test(error.message) ? 'Run 0012_trust_features.sql in Supabase to start recording changes.' : 'Couldn’t load the history. Try again later.');
+        else setRows((data ?? []) as HistRow[]);
+      });
+    return () => { alive = false; };
+  }, [open, sb, T.id]);
+  if (!owner || !isOwnerOf(T, user?.id)) return null;
+  const who = (id: string | null) => {
+    const a = T.accounts.find(x => x.userId === id);
+    return a ? (a.memberName || a.displayName || 'Someone') : id ? 'Someone who left' : 'The app';
+  };
+  const amt = (x: Summary | null) => (x?.amt != null ? money(T, Number(x.amt), x.cur || 'PHP') : '');
+  const what = (r: HistRow) => {
+    const x = r.after ?? r.before;
+    return r.kind === 'expense' ? (x?.desc || 'an expense') : `payment ${x?.from ?? '?'} → ${x?.to ?? '?'}`;
+  };
+  const change = (r: HistRow) => {
+    if (r.action !== 'edit' || !r.before || !r.after) return amt(r.after ?? r.before);
+    const parts: string[] = [];
+    if (r.before.amt !== r.after.amt || r.before.cur !== r.after.cur) parts.push(`${amt(r.before)} → ${amt(r.after)}`);
+    if (r.before.desc !== r.after.desc && r.after.desc) parts.push(`renamed from “${r.before.desc}”`);
+    if (r.before.paid !== r.after.paid) parts.push(`paid by ${r.before.paid} → ${r.after.paid}`);
+    if (r.before.pending && r.after.pending === false) parts.push('confirmed');
+    return parts.join(' · ') || amt(r.after);
+  };
+  return (
+    <div className="field" style={{ marginTop: 16 }}>
+      <button type="button" className="btn ghost sm" aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? 'Hide change history' : 'Change history (only you see this)'}</button>
+      {open && (err ? <p className="hint">{err}</p> : !rows ? <p className="hint">Loading…</p> : rows.length ? (
+        <ul className="feed">
+          {rows.map(r => (
+            <li key={r.id}>
+              <span className="ini" aria-hidden="true">{who(r.user_id).slice(0, 1).toUpperCase()}</span>
+              <span className="fbody"><span><b>{who(r.user_id)}</b> {VERB[r.action]} <span className="what">{what(r)}</span>{change(r) ? <> · <span className="num">{change(r)}</span></> : null}</span>
+                <small>{ago(Date.parse(r.at))}</small></span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="hint">No changes recorded yet. From now on, every expense and payment added, edited or deleted shows here.</p>)}
+    </div>
   );
 }
 

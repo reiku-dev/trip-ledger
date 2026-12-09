@@ -42,6 +42,14 @@ describe('app payloads vs 0011 checks', () => {
     const [{ data }] = await s.admin<{ data: Record<string, unknown> }>(`select data from trips where id='tx'`);
     expect(data.name).toBe('Patched');
   });
+  it('trip details never carry the invite expiry, and only carry fundOwnerOnly once it is set', async () => {
+    const m = tripMeta(normalize({ ...full(), inviteExpires: '2026-12-30T00:00:00Z' } as never)) as unknown as Record<string, unknown>;
+    expect('inviteExpires' in m).toBe(false);
+    expect('fundOwnerOnly' in m).toBe(false);
+    const on = tripMeta(normalize({ ...full(), fundOwnerOnly: true } as never)) as unknown as Record<string, unknown>;
+    expect(on.fundOwnerOnly).toBe(true);
+    expect(await s.tryAs({ uid: REY }, `select patch_trip('tx', $1)`, [JSON.stringify({ set: { fundOwnerOnly: true } })])).toBe('');
+  });
   it('items as normalize() makes them are accepted', async () => {
     const T = full();
     for (const [kind, x] of [['expense', T.expenses[0]]] as const) {
