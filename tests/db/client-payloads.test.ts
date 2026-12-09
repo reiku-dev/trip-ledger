@@ -79,3 +79,26 @@ describe('stays (0013)', () => {
     expect((await s.admin<{ n: number }>(`select jsonb_array_length(data->'stays') n from trips where id='tx'`))[0].n).toBe(0);
   }, 60000);
 });
+
+describe('saved places, notes, category budgets (0014)', () => {
+  it('save after 0014, including clearing notes and budgets; refused before it', async () => {
+    const s = await Sim.create('0013');
+    await s.admin(`insert into auth.users values ($1)`, [REY]);
+    const T = full();
+    await s.as({ uid: REY }, `insert into trips (id, user_id, data) values ('tx', $1, $2)`, [REY, JSON.stringify(tripMeta(T))]);
+    const T2 = normalize({ ...T, notes: 'Bring adaptors', catBudgets: { food: 15000, nope: 3 }, saved: [{ id: 'v1', name: 'Ichiran Shibuya', kind: 'eat' }] } as never);
+    expect(T2.catBudgets).toEqual({ food: 15000 });
+    const p = makePatch(tripMeta(T) as never, tripMeta(T2) as never)!;
+    expect(await s.tryAs({ uid: REY }, `select patch_trip('tx', $1)`, [JSON.stringify(p)])).toMatch(/can't be saved|only plan/);
+    await s.migrate('0014_places_notes_budgets.sql'); await s.migrate('0014_places_notes_budgets.sql');
+    expect(await s.tryAs({ uid: REY }, `select patch_trip('tx', $1)`, [JSON.stringify(p)])).toBe('');
+    const cleared = makePatch(tripMeta(T2) as never, tripMeta(T) as never)!;
+    expect(await s.tryAs({ uid: REY }, `select patch_trip('tx', $1)`, [JSON.stringify(cleared)])).toBe('');
+    const [{ data }] = await s.admin<{ data: Record<string, unknown> }>(`select data from trips where id='tx'`);
+    expect(normalize({ ...data, id: 'tx' } as never).notes).toBe('');
+    expect(normalize({ ...data, id: 'tx' } as never).catBudgets).toEqual({});
+    expect(normalize({ ...data, id: 'tx' } as never).saved).toEqual([]);
+    expect(await s.tryAs({ uid: REY }, `select patch_trip('tx', $1)`, [JSON.stringify({ set: { catBudgets: { food: 'lots' } } })])).toMatch(/category budgets/);
+    expect(await s.tryAs({ uid: REY }, `select patch_trip('tx', $1)`, [JSON.stringify({ set: { notes: 'x'.repeat(5001) } })])).toMatch(/notes must be/);
+  }, 60000);
+});

@@ -86,7 +86,7 @@ const opTrip = (o: Op) => ('tripId' in o ? o.tripId : o.id);
 
 /* ----- Sending only what changed in a trip's details, so the server can merge edits from several people ----- */
 type Patch = { set: Record<string, unknown>; lists: Record<string, { upd: { id: string }[]; del: string[] }>; journal?: { upd: Record<string, unknown>; del: string[] } };
-const LISTS = ['plan', 'flights', 'checklist', 'stays'];
+const LISTS = ['plan', 'flights', 'checklist', 'stays', 'saved'];
 const hasId = (v: unknown): v is { id: string }[] => Array.isArray(v) && v.every(x => x && typeof x === 'object' && typeof (x as { id?: unknown }).id === 'string');
 
 export function makePatch(prev: Record<string, unknown>, next: Record<string, unknown>): Patch | null {
@@ -106,7 +106,7 @@ export function makePatch(prev: Record<string, unknown>, next: Record<string, un
       const upd = Object.fromEntries(Object.entries(B).filter(([d, v]) => !same(v, A[d])));
       const del = Object.keys(A).filter(d => !(d in B));
       p.journal = { upd, del };
-    } else p.set[k] = b;
+    } else p.set[k] = b === undefined ? null : b; // a field that was cleared (notes, category budgets) is saved as null
   }
   return Object.keys(p.set).length || Object.keys(p.lists).length || p.journal ? p : null;
 }
