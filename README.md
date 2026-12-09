@@ -50,6 +50,7 @@ supabase/migrations/    Database table + RLS policies
    Then run [`supabase/migrations/0002_profiles.sql`](supabase/migrations/0002_profiles.sql) the same way. It creates the private `profiles` table (passport, visas, emergency contact, places visited).
    Then run [`supabase/migrations/0003_shared_trips.sql`](supabase/migrations/0003_shared_trips.sql). It adds shared trips: `trip_members`, `trip_items` (one row per expense/payment), invite codes, and the `join_trip` / `trip_preview` functions. It also moves existing expenses into `trip_items`.
    Then run [`supabase/migrations/0004_delete_account.sql`](supabase/migrations/0004_delete_account.sql). It lets people delete their own account (required by Google Play).
+   Then run the rest in order, `0005` to `0011`. `0011_security_hardening.sql` tightens who may change what; see [docs/security.md](docs/security.md).
 3. Go to **Project Settings → API** (or click **Connect**) and copy the **Project URL** and the **publishable key** (or legacy **anon** key).
 
 ### 2. Local development
