@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useApp, useRequireUser } from '../providers';
 import {
   balances, conv, fmtD, rateOf, tripCountries, tripCurs, fundStats, isLocal, money, settle, symOf, tripDates, tripDayList, ymd, type Trip,
-  paidByText, statementOf,
+  nights, paidByText, statementOf,
 } from '@/lib/ledger';
 import { categoryOf } from '@/lib/categories';
 import { countryName, flag, provinceName } from '@/lib/countries';
@@ -194,6 +194,17 @@ function Report() {
           ))}</tbody></table>
         </>)}
 
+        {T.stays.length > 0 && (<>
+          <h2>Stays</h2>
+          <table><tbody>{T.stays.map(st => (
+            <tr key={st.id}>
+              <td className="nw">{st.checkIn ? fmtD(new Date(st.checkIn + 'T12:00:00').getTime()) : ''}{st.checkOut && <small>to {fmtD(new Date(st.checkOut + 'T12:00:00').getTime())}</small>}</td>
+              <td><b>{st.name}</b>{st.address && <small>{st.address}</small>}{st.note && <small>{st.note}</small>}</td>
+              <td className="nw">{nights(st) ? `${nights(st)} night${nights(st) === 1 ? '' : 's'}` : ''}{st.ref && <small>Ref {st.ref}</small>}</td>
+            </tr>
+          ))}</tbody></table>
+        </>)}
+
         <h2>Per person</h2>
         <table>
           <thead><tr><th>Person</th><th className="n">Paid</th><th className="n">Share</th><th className="n">Balance</th></tr></thead>
@@ -242,7 +253,7 @@ function Report() {
             return (
               <div className="r-day" key={d}>
                 <h3>Day {tripDayList(T).indexOf(d) + 1} · {dayLabel(d)} {j?.mood && <span title={MOODS.find(m => m[0] === j.mood)?.[1]}>{j.mood}</span>}</h3>
-                {items.length > 0 && <ul>{items.map(p => <li key={p.id}>{p.time && <b>{p.time} </b>}{p.title}{p.place && ` · ${p.place}`}</li>)}</ul>}
+                {items.length > 0 && <ul>{items.map(p => <li key={p.id}>{p.time && <b>{p.time} </b>}{p.title}{p.place && ` · ${p.place}`}{p.ref && ` · Ref ${p.ref}`}</li>)}</ul>}
                 {j?.note && <p className="r-note">{j.note}</p>}
               </div>
             );

@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { dailySpend, dailySpending, money, newId, todayYmd, type DayNote, type PlanItem, type Trip } from '@/lib/ledger';
+import { dailySpend, dailySpending, money, newId, nights, stayOn, todayYmd, type DayNote, type PlanItem, type Stay, type Trip } from '@/lib/ledger';
+import { useApp } from '@/app/providers';
+import { compressImage, mediaPath, uploadImage, useSignedUrl } from '@/lib/media';
 import { categoryOf } from '@/lib/categories';
 import { Sheet } from './ui';
 import { FlightRow, sortFlights } from './Flights';
@@ -36,11 +38,14 @@ export function DaysTab({ T, update, onSettings }: { T: Trip; update: Update; on
   }, []);
 
   if (!days.length) return (
-    <section className="card">
-      <h2>Plan your days</h2>
-      <p className="hint">Set the trip dates to plan each day, write a short journal, and see what each day cost.</p>
-      <button type="button" className="btn soft" onClick={onSettings}>Set trip dates</button>
-    </section>
+    <>
+      <section className="card">
+        <h2>Plan your days</h2>
+        <p className="hint">Set the trip dates to plan each day, write a short journal, and see what each day cost.</p>
+        <button type="button" className="btn soft" onClick={onSettings}>Set trip dates</button>
+      </section>
+      <StaysCard T={T} update={update} days={days} />
+    </>
   );
 
   const trend = dailySpending(T, today);
@@ -70,7 +75,10 @@ export function DaysTab({ T, update, onSettings }: { T: Trip; update: Update; on
         {other > 0 && <p className="hint">{money(T, other / 100, V)} is dated outside the trip. Edit an expense to change its date.</p>}
       </section>
 
+      <StaysCard T={T} update={update} days={days} />
+
       {days.map((d, i) => {
+        const stay = stayOn(T, d);
         const items = T.plan.filter(p => p.day === d).sort((a, b) => (a.time || '99').localeCompare(b.time || '99') || a.title.localeCompare(b.title));
         const j: DayNote | undefined = T.journal[d];
         return (
@@ -84,6 +92,8 @@ export function DaysTab({ T, update, onSettings }: { T: Trip; update: Update; on
                 {wx[d].rain != null && wx[d].rain! >= 20 && <span className="wx-rain">💧 {wx[d].rain}%</span>}
                 {d > today && <span className="wx-tag">forecast</span>}</div>
             ); })()}
+            {stay && <p className="stay-line">🏨 {stay.checkIn === d ? 'Check in: ' : ''}<b>{stay.name}</b>{stay.ref && <span className="hint"> · {stay.ref}</span>}</p>}
+            {!stay && T.stays.some(x => x.checkOut === d) && <p className="stay-line">🏨 Check out: <b>{T.stays.find(x => x.checkOut === d)!.name}</b></p>}
             {sortFlights(T.flights.filter(f => f.date === d)).map(f => <div key={f.id} style={{ marginTop: 10 }}><FlightRow T={T} f={f} compact /></div>)}
             {items.length > 0 && (
               <ul className="plan">
@@ -94,6 +104,7 @@ export function DaysTab({ T, update, onSettings }: { T: Trip; update: Update; on
                       {p.time && <span className="time">{fmtTime(p.time)}</span>}
                       <span className="title">{p.title}</span>
                       {p.place && <span className="place">📍 {p.place}</span>}
+                      {(p.ref || p.ticket) && <span className="place">🎟 {p.ref || 'Ticket'}</span>}
                     </button>
                   </li>
                 ))}
@@ -121,15 +132,29 @@ function PlanSheet({ T, day, item, days, update, onClose }: { T: Trip; day: stri
   const [title, setTitle] = useState(item?.title ?? '');
   const [place, setPlace] = useState(item?.place ?? '');
   const [onMap, setOnMap] = useState(true);
+  const [ref, setRef] = useState(item?.ref ?? '');
+  const [ticket, setTicket] = useState(item?.ticket ?? '');
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [id] = useState(() => item?.id ?? newId());
+  const { sb } = useApp();
+  const ticketUrl = useSignedUrl(sb, ticket);
+  async function addTicket(f: File) {
+    if (!sb) return;
+    setBusy(true); setErr('');
+    try { setTicket(await uploadImage(sb, mediaPath.ticket(T.id, id), await compressImage(f, { maxW: 1400, maxH: 2000, quality: 0.8 }))); }
+    catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  }
   function save(e: React.FormEvent) {
     e.preventDefault();
-    const tt = title.trim(), pl = place.trim();
+    const tt = title.trim(), pl = place.trim(), rf = ref.trim().slice(0, 60);
     if (!tt) return setErr('What’s the plan?');
     update(t => {
-      const v = { day: d, time, title: tt.slice(0, 120), place: pl.slice(0, 60) };
-      if (item) { const x = t.plan.find(y => y.id === item.id); if (x) Object.assign(x, v); }
-      else t.plan.push({ id: newId(), done: false, ...v });
+      const v = { day: d, time, title: tt.slice(0, 120), place: pl.slice(0, 60), ...(rf ? { ref: rf } : {}), ...(ticket ? { ticket } : {}) };
+      const x = item && t.plan.find(y => y.id === item.id);
+      if (x) { delete x.ref; delete x.ticket; Object.assign(x, v); }
+      else t.plan.push({ id, done: false, ...v });
       if (pl && onMap && !t.places.some(p => p.toLowerCase() === pl.toLowerCase())) t.places.push(pl);
     });
     onClose();
@@ -150,8 +175,20 @@ function PlanSheet({ T, day, item, days, update, onClose }: { T: Trip; day: stri
           <input id="plPlace" type="text" list="plPlaces" value={place} maxLength={60} placeholder="e.g. Jiufen" onChange={e => setPlace(e.target.value)} />
           <datalist id="plPlaces">{T.places.map(p => <option key={p} value={p} />)}</datalist></div>
         {!known && <label className="checkline"><input type="checkbox" checked={onMap} onChange={e => setOnMap(e.target.checked)} /> Add “{place.trim()}” to the trip map</label>}
+        <div className="field"><label className="label" htmlFor="plRef">Booking reference (optional)</label>
+          <input id="plRef" type="text" value={ref} maxLength={60} placeholder="e.g. Klook 8H2K1, tour voucher" autoCapitalize="characters" onChange={e => setRef(e.target.value)} /></div>
+        <div className="field"><span className="label">Ticket (optional)</span>
+          {ticket ? (
+            <div className="row" style={{ alignItems: 'center', gap: 10 }}>
+              {ticketUrl ? <a href={ticketUrl} target="_blank" rel="noopener noreferrer"><img src={ticketUrl} alt="Ticket" style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 8 }} /></a> : <span className="hint">Ticket photo</span>}
+              <button type="button" className="link" onClick={() => setTicket('')}>Remove</button>
+            </div>
+          ) : (
+            <label className="btn ghost sm" style={{ alignSelf: 'flex-start' }}>{busy ? 'Uploading…' : 'Add a photo or screenshot'}
+              <input type="file" accept="image/*" hidden disabled={busy} onChange={e => { const f = e.target.files?.[0]; if (f) void addTicket(f); e.target.value = ''; }} /></label>
+          )}</div>
         <p className="err" role="alert">{err}</p>
-        <button className="btn block" type="submit">{item ? 'Save' : 'Add to plan'}</button>
+        <button className="btn block" type="submit" disabled={busy}>{item ? 'Save' : 'Add to plan'}</button>
         {item && <button type="button" className="btn ghost block danger" onClick={() => { update(t => { t.plan = t.plan.filter(x => x.id !== item.id); }); onClose(); }}>Remove from plan</button>}
       </form>
     </Sheet>
@@ -184,6 +221,86 @@ function JournalSheet({ T, day, dayN, update, onClose }: { T: Trip; day: string;
           <textarea id="jNote" rows={6} maxLength={2000} value={text} placeholder="Best food, funniest moment, where you got lost…" onChange={e => setText(e.target.value)} /></div>
         <p className="hint">Everyone on this trip can read the journal.</p>
         <button className="btn block" type="submit">Save</button>
+      </form>
+    </Sheet>
+  );
+}
+
+const mapsUrl = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+
+/** Hotels and other places the group stays, with booking details. */
+function StaysCard({ T, update, days }: { T: Trip; update: Update; days: string[] }) {
+  const [edit, setEdit] = useState<Stay | 'new' | null>(null);
+  const range = (s: Stay) => [s.checkIn && dayLabel(s.checkIn), s.checkOut && dayLabel(s.checkOut)].filter(Boolean).join(' → ');
+  return (
+    <section className="card">
+      <div className="between"><h2>Stays</h2><button type="button" className="btn soft sm" onClick={() => setEdit('new')}>+ Add stay</button></div>
+      {T.stays.length ? (
+        <div className="list">
+          {T.stays.map(s => (
+            <button type="button" className="item" key={s.id} onClick={() => setEdit(s)} style={{ textAlign: 'left' }}>
+              <span className="lead" aria-hidden="true">🏨</span>
+              <span className="t">{s.name}<small>{[range(s), nights(s) ? `${nights(s)} night${nights(s) === 1 ? '' : 's'}` : '', s.ref && `Ref ${s.ref}`].filter(Boolean).join(' · ')}</small></span>
+              {s.exp && T.expenses.find(e => e.id === s.exp) && <span className="v">{money(T, T.expenses.find(e => e.id === s.exp)!.amt, T.expenses.find(e => e.id === s.exp)!.cur)}</span>}
+            </button>
+          ))}
+        </div>
+      ) : <p className="hint">Add your hotel or Airbnb: dates, address and booking number, so everyone has them on the trip.</p>}
+      {edit && <StaySheet T={T} stay={edit === 'new' ? undefined : edit} days={days} update={update} onClose={() => setEdit(null)} />}
+    </section>
+  );
+}
+
+function StaySheet({ T, stay, days, update, onClose }: { T: Trip; stay?: Stay; days: string[]; update: Update; onClose: () => void }) {
+  const [name, setName] = useState(stay?.name ?? '');
+  const [address, setAddress] = useState(stay?.address ?? '');
+  const [checkIn, setIn] = useState(stay?.checkIn ?? days[0] ?? '');
+  const [checkOut, setOut] = useState(stay?.checkOut ?? days[days.length - 1] ?? '');
+  const [ref, setRef] = useState(stay?.ref ?? '');
+  const [note, setNote] = useState(stay?.note ?? '');
+  const [exp, setExp] = useState(stay?.exp ?? '');
+  const [err, setErr] = useState('');
+  const lodging = T.expenses.filter(e => e.category === 'lodging' || e.id === exp);
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    const n = name.trim();
+    if (!n) return setErr('Name the place (e.g. the hotel).');
+    if (checkIn && checkOut && checkOut < checkIn) return setErr('Check-out is before check-in.');
+    const v: Stay = { id: stay?.id ?? newId(), name: n.slice(0, 100), address: address.trim().slice(0, 200), checkIn, checkOut, ref: ref.trim().slice(0, 60), note: note.trim().slice(0, 300), exp };
+    update(t => {
+      const i = t.stays.findIndex(x => x.id === v.id);
+      if (i >= 0) t.stays[i] = v; else t.stays.push(v);
+      t.stays.sort((a, b) => (a.checkIn || '9').localeCompare(b.checkIn || '9'));
+    });
+    onClose();
+  }
+  return (
+    <Sheet title={stay ? 'Edit stay' : 'Add a stay'} onClose={onClose}>
+      <form className="stack" onSubmit={save}>
+        <div className="field"><label className="label" htmlFor="stName">Where</label>
+          <input id="stName" type="text" value={name} maxLength={100} placeholder="e.g. Hotel Gracery Shinjuku" autoFocus={!stay} onChange={e => { setName(e.target.value); setErr(''); }} /></div>
+        <div className="row">
+          <div className="field"><label className="label" htmlFor="stIn">Check in</label><input id="stIn" type="date" value={checkIn} onChange={e => { setIn(e.target.value); if (!checkOut || checkOut < e.target.value) setOut(e.target.value); }} /></div>
+          <div className="field"><label className="label" htmlFor="stOut">Check out</label><input id="stOut" type="date" value={checkOut} min={checkIn || undefined} onChange={e => setOut(e.target.value)} /></div>
+        </div>
+        <div className="field"><label className="label" htmlFor="stAddr">Address (optional)</label>
+          <input id="stAddr" type="text" value={address} maxLength={200} onChange={e => setAddress(e.target.value)} />
+          {(address.trim() || name.trim()) && <a className="link" href={mapsUrl(address.trim() || name.trim())} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>}</div>
+        <div className="field"><label className="label" htmlFor="stRef">Booking reference (optional)</label>
+          <input id="stRef" type="text" value={ref} maxLength={60} autoCapitalize="characters" placeholder="e.g. Agoda 123456789" onChange={e => setRef(e.target.value)} /></div>
+        {lodging.length > 0 && (
+          <div className="field"><label className="label" htmlFor="stExp">Paid with (optional)</label>
+            <select id="stExp" value={exp} onChange={e => setExp(e.target.value)}>
+              <option value="">Not linked</option>
+              {lodging.map(e => <option key={e.id} value={e.id}>{e.desc} · {money(T, e.amt, e.cur)}</option>)}
+            </select></div>
+        )}
+        <div className="field"><label className="label" htmlFor="stNote">Note (optional)</label>
+          <textarea id="stNote" rows={2} value={note} maxLength={300} placeholder="e.g. Check-in from 3 PM, front desk on the 2nd floor" onChange={e => setNote(e.target.value)} /></div>
+        <p className="hint">Everyone on the trip can see these details.</p>
+        <p className="err" role="alert">{err}</p>
+        <button className="btn block" type="submit">{stay ? 'Save' : 'Add stay'}</button>
+        {stay && <button type="button" className="btn ghost block danger" onClick={() => { update(t => { t.stays = t.stays.filter(x => x.id !== stay.id); }); onClose(); }}>Remove stay</button>}
       </form>
     </Sheet>
   );
