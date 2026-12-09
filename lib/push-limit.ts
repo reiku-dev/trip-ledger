@@ -4,6 +4,32 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export type PushEvent = 'expense' | 'payment-pending' | 'payment-confirmed' | 'buddy-added' | 'remind' | 'test';
 export const PUSH_EVENTS: readonly PushEvent[] = ['expense', 'payment-pending', 'payment-confirmed', 'buddy-added', 'remind', 'test'];
 
+/**
+ * Read a request body of at most `max` bytes, stopping as soon as it's over (no matter what Content-Length says).
+ * Returns the text, or 'too_big' / 'bad' (unreadable or not UTF-8).
+ */
+export async function readBody(req: Request, max: number): Promise<string | 'too_big' | 'bad'> {
+  const len = req.headers.get('content-length');
+  if (len !== null && (!/^\d+$/.test(len) || Number(len) > max)) return 'too_big';
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) { await reader.cancel().catch(() => {}); return 'too_big'; }
+      chunks.push(value);
+    }
+  } catch { return 'bad'; }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) { all.set(c, at); at += c.byteLength; }
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(all); } catch { return 'bad'; }
+}
+
 export type PushBody = { event: PushEvent; tripId: string; itemId?: string; userId?: string; member?: string };
 
 export const MAX_BODY = 2048;
@@ -39,33 +65,26 @@ export const SAME: Record<PushEvent, { max: number; windowMs: number }> = {
   test: { max: 3, windowMs: 10 * MIN },
 };
 
-export type Verdict = { ok: true; logged: boolean } | { ok: false; status: 429 | 503; error: string };
-
-const missingTable = (e: { code?: string; message?: string }) =>
-  e.code === '42P01' || e.code === 'PGRST205' || /does not exist|could not find the table/i.test(e.message || '');
+export type Verdict = { ok: true } | { ok: false; status: 429 | 503; error: string };
 
 /**
- * Check the limits and, if allowed, log the event.
- * If push_events doesn't exist yet (0011 not run) the call is allowed, so notifications keep working;
- * any other database error refuses it.
+ * Check the limits and log the event in one locked database call (push_allow, 0015), so requests sent at the same
+ * time can't all pass. Any database problem, including 0015 not being run yet, refuses the notification (fail closed).
  */
-export async function allowPush(admin: SupabaseClient, e: { userId: string; tripId: string | null; event: PushEvent; key: string }, now = Date.now()): Promise<Verdict> {
-  const since = (ms: number) => new Date(now - ms).toISOString();
-  const all = await admin.from('push_events').select('id', { count: 'exact', head: true }).eq('user_id', e.userId).gte('at', since(PER_USER.windowMs));
-  if (all.error) return missingTable(all.error) ? { ok: true, logged: false } : { ok: false, status: 503, error: 'unavailable' };
-  if ((all.count ?? 0) >= PER_USER.max) return { ok: false, status: 429, error: 'rate_limited' };
+export async function allowPush(admin: SupabaseClient, e: { userId: string; tripId: string | null; event: PushEvent; key: string }): Promise<Verdict> {
   const rule = SAME[e.event];
-  const same = await admin.from('push_events').select('id', { count: 'exact', head: true })
-    .eq('user_id', e.userId).eq('event', e.event).eq('key', e.key).gte('at', since(rule.windowMs));
-  if (same.error) return { ok: false, status: 503, error: 'unavailable' };
-  if ((same.count ?? 0) >= rule.max) return { ok: false, status: 429, error: 'rate_limited' };
-  const ins = await admin.from('push_events').insert({ user_id: e.userId, trip_id: e.tripId, event: e.event, key: e.key, at: new Date(now).toISOString() });
-  if (ins.error) return { ok: false, status: 503, error: 'unavailable' };
-  return { ok: true, logged: true };
+  const { data, error } = await admin.rpc('push_allow', {
+    p_user: e.userId, p_trip: e.tripId, p_event: e.event, p_key: e.key,
+    p_user_max: PER_USER.max, p_user_window_s: PER_USER.windowMs / 1000, p_same_max: rule.max, p_same_window_s: rule.windowMs / 1000,
+  });
+  if (error) return { ok: false, status: 503, error: 'unavailable' };
+  if (data === 'ok') return { ok: true };
+  if (data === 'rate_limited') return { ok: false, status: 429, error: 'rate_limited' };
+  return { ok: false, status: 503, error: 'unavailable' };
 }
 
 /** Called by the daily cron: the log only needs the last day. */
 export async function prunePushEvents(admin: SupabaseClient, now = Date.now()) {
   const { error } = await admin.from('push_events').delete().lt('at', new Date(now - 2 * 864e5).toISOString());
-  return error ? (missingTable(error) ? 0 : -1) : 1;
+  return error ? -1 : 1;
 }

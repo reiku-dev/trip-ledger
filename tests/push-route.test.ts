@@ -1,7 +1,8 @@
 // /api/push: who may trigger which notification, input checks, and rate limits.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Sim } from './db/supabase-sim';
 import { fakeAdmin } from './fake-admin';
-import { parseBody, allowPush, SAME } from '../lib/push-limit';
+import { parseBody, allowPush, readBody, SAME } from '../lib/push-limit';
 import { fetchAll } from '../lib/paginate';
 
 let admin: ReturnType<typeof fakeAdmin>;
@@ -31,7 +32,24 @@ const call = async (token: string | null, body: unknown, raw?: string) => {
   }));
 };
 
-beforeEach(() => { admin = fakeAdmin(tables(), { users: { 'tok-rey': REY, 'tok-ronna': RONNA, 'tok-out': OUT } }); sendTo.mockClear(); });
+// push_allow runs for real, in the PGlite copy of the database (all migrations), as the service role.
+let db: Sim;
+const realRpc = async (fn: string, args: Record<string, unknown>) => {
+  try {
+    const keys = Object.keys(args);
+    const rows = await db.as({ uid: null, role: 'service_role' }, `select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) as r`, keys.map(k => args[k]));
+    return { data: (rows[0] as { r: unknown }).r, error: null };
+  } catch (e) { return { data: null, error: { message: (e as Error).message } }; }
+};
+beforeAll(async () => {
+  db = await Sim.create();
+  await db.admin(`insert into auth.users values ($1), ($2), ($3)`, [REY, RONNA, OUT]);
+}, 60000);
+beforeEach(async () => {
+  await db.admin(`delete from push_events`);
+  admin = fakeAdmin(tables(), { users: { 'tok-rey': REY, 'tok-ronna': RONNA, 'tok-out': OUT }, rpc: realRpc });
+  sendTo.mockClear();
+});
 
 describe('auth and membership', () => {
   it('401 without a valid sign-in', async () => {
@@ -90,19 +108,53 @@ describe('rate limits', () => {
     expect(st).toEqual([200, 200, 200, 429]);
   });
   it('at most 30 notifications per account per 10 minutes', async () => {
-    const now = Date.now();
-    for (let i = 0; i < 30; i++) admin.from('push_events').insert({ user_id: REY, event: 'expense', key: `x${i}`, at: new Date(now - 1000).toISOString() }).then(() => null);
-    expect(await allowPush(admin as never, { userId: REY, tripId: 't1', event: 'expense', key: 'new' }, now)).toMatchObject({ ok: false, status: 429 });
-    expect(await allowPush(admin as never, { userId: RONNA, tripId: 't1', event: 'expense', key: 'new' }, now)).toMatchObject({ ok: true });
+    await db.admin(`insert into push_events (user_id, event, key, at) select $1, 'expense', 'x' || g, now() - interval '1 minute' from generate_series(1, 30) g`, [REY]);
+    expect(await allowPush(admin as never, { userId: REY, tripId: 't1', event: 'expense', key: 'new' })).toMatchObject({ ok: false, status: 429 });
+    expect(await allowPush(admin as never, { userId: RONNA, tripId: 't1', event: 'expense', key: 'new' })).toMatchObject({ ok: true });
   });
   it('windows expire', async () => {
-    const now = Date.now();
-    await allowPush(admin as never, { userId: REY, tripId: 't1', event: 'remind', key: 'Ronna' }, now - SAME.remind.windowMs - 1000);
-    expect(await allowPush(admin as never, { userId: REY, tripId: 't1', event: 'remind', key: 'Ronna' }, now)).toMatchObject({ ok: true });
+    await db.admin(`insert into push_events (user_id, event, key, at) values ($1, 'remind', 'Ronna', now() - make_interval(secs => $2))`, [REY, SAME.remind.windowMs / 1000 + 5]);
+    expect(await allowPush(admin as never, { userId: REY, tripId: 't1', event: 'remind', key: 'Ronna' })).toMatchObject({ ok: true });
   });
-  it('keeps working before 0011 is run (no push_events table)', async () => {
-    admin = fakeAdmin(tables(), { users: { 'tok-rey': REY }, missing: ['push_events'] });
-    expect((await call('tok-rey', { event: 'test' })).status).toBe(200);
+  it('a refused request isn\'t logged, so it doesn\'t use up the limit', async () => {
+    await call('tok-rey', { event: 'remind', tripId: 't1', member: 'Ronna' });
+    for (let i = 0; i < 5; i++) await call('tok-rey', { event: 'remind', tripId: 't1', member: 'Ronna' });
+    expect(await db.admin(`select count(*)::int n from push_events`)).toEqual([{ n: 1 }]);
+  });
+  it('fails closed: database error or 0015 not run → 503, nothing sent', async () => {
+    admin = fakeAdmin(tables(), { users: { 'tok-rey': REY }, rpc: () => ({ data: null, error: { message: 'connection reset' } }) });
+    expect((await call('tok-rey', { event: 'test' })).status).toBe(503);
+    admin = fakeAdmin(tables(), { users: { 'tok-rey': REY } }); // no push_allow function
+    expect((await call('tok-rey', { event: 'test' })).status).toBe(503);
+    expect(sendTo).not.toHaveBeenCalled();
+  });
+});
+
+describe('bounded body reading', () => {
+  const stream = (parts: (string | Uint8Array)[]) => new ReadableStream<Uint8Array>({
+    start(c) { for (const p of parts) c.enqueue(typeof p === 'string' ? new TextEncoder().encode(p) : p); c.close(); },
+  });
+  const req = (body: ReadableStream<Uint8Array> | string, headers: Record<string, string> = {}) =>
+    new Request('https://app.test/api/push', { method: 'POST', body, headers, duplex: 'half' } as RequestInit);
+  it('stops reading past the limit even without or with a wrong Content-Length', async () => {
+    expect(await readBody(req(stream(['x'.repeat(1500), 'x'.repeat(1500)])), 2048)).toBe('too_big');
+    expect(await readBody(req(stream(['x'.repeat(3000)]), { 'content-length': '10' }), 2048)).toBe('too_big');
+    expect(await readBody(req('{}', { 'content-length': '999999' }), 2048)).toBe('too_big');
+    expect(await readBody(req('{}', { 'content-length': 'abc' }), 2048)).toBe('too_big');
+  });
+  it('counts bytes, not characters', async () => {
+    expect(await readBody(req(stream(['🎟'.repeat(600)])), 2048)).toBe('too_big'); // 2400 bytes, 1200 characters
+  });
+  it('rejects bodies that aren\'t UTF-8, accepts normal ones', async () => {
+    expect(await readBody(req(stream([new Uint8Array([0xff, 0xfe, 0x7b])])), 2048)).toBe('bad');
+    expect(await readBody(req(stream(['{"event":', '"test"}'])), 2048)).toBe('{"event":"test"}');
+  });
+  it('the push route answers 413 to a streamed oversized body and 400 to bad bytes', async () => {
+    const { POST } = await import('../app/api/push/route');
+    const big = new Request('https://app.test/api/push', { method: 'POST', headers: { authorization: 'Bearer tok-rey' }, body: stream(['{"event":"test","pad":"', 'x'.repeat(4000), '"}']), duplex: 'half' } as RequestInit);
+    expect((await POST(big)).status).toBe(413);
+    const bad = new Request('https://app.test/api/push', { method: 'POST', headers: { authorization: 'Bearer tok-rey' }, body: stream([new Uint8Array([0xc3, 0x28])]), duplex: 'half' } as RequestInit);
+    expect((await POST(bad)).status).toBe(400);
   });
 });
 
