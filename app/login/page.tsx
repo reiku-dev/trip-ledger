@@ -30,6 +30,8 @@ export default function LoginPage() {
   const [pw, setPw] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // Google first; the email form opens on request, so the screen stays short.
+  const [showEmail, setShowEmail] = useState(false);
 
   // Where to go after signing in (e.g. back to an invite link).
   const nextPath = () => {
@@ -95,11 +97,11 @@ export default function LoginPage() {
       <header className="login-hero">
         <img src="/icons/icon.svg" alt="" width={56} height={56} className="login-logo" />
         <h1>Trip Ledger</h1>
-        <p className="sub">Split trip expenses with friends and keep every trip in one place.</p>
+        <p className="sub">Split trip costs with friends,<br />all in one place.</p>
         <ul className="login-perks">
-          <li>✈️ Who paid, who owes</li>
-          <li>👛 Common fund</li>
-          <li>📶 Works offline</li>
+          <li>Split bills</li>
+          <li>Common fund</li>
+          <li>Works offline</li>
         </ul>
       </header>
       <section className="authbox card">
@@ -117,30 +119,35 @@ export default function LoginPage() {
                   {err && <button className="link" type="button" style={{ alignSelf: 'center', fontSize: 'var(--fs-s)' }} onClick={google}>Google button not working? Try the other way</button>}
                 </>
               : <button className="btn google" type="button" onClick={google}>Continue with Google</button>}
-            <div className="or">or use email</div>
-            <form className="stack" onSubmit={submit} noValidate>
-              {mode === 'up' && (
+            {!showEmail && mode === 'in' ? (
+              <button className="btn ghost block" type="button" onClick={() => setShowEmail(true)}>Continue with email</button>
+            ) : (<>
+              <div className="or">{mode === 'in' ? 'or use email' : 'or sign up with email'}</div>
+              <form className="stack login-form" onSubmit={submit} noValidate>
+                {mode === 'up' && (
+                  <div className="field">
+                    <label className="label" htmlFor="aName">Your name</label>
+                    <input type="text" id="aName" autoComplete="name" value={name} onChange={e => setName(e.target.value)} />
+                  </div>
+                )}
                 <div className="field">
-                  <label className="label" htmlFor="aName">Your name</label>
-                  <input type="text" id="aName" autoComplete="name" value={name} onChange={e => setName(e.target.value)} />
+                  <label className="label" htmlFor="aEmail">Email</label>
+                  <input type="email" id="aEmail" autoComplete="email" autoFocus={showEmail && mode === 'in'} value={email} onChange={e => setEmail(e.target.value)} />
                 </div>
-              )}
-              <div className="field">
-                <label className="label" htmlFor="aEmail">Email</label>
-                <input type="email" id="aEmail" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} />
-              </div>
-              <div className="field">
-                <label className="label" htmlFor="aPw">Password</label>
-                <input type="password" id="aPw" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} value={pw} onChange={e => setPw(e.target.value)} />
-              </div>
-              <button className="btn" type="submit" disabled={busy}>{mode === 'in' ? 'Sign in' : 'Create account'}</button>
-            </form>
-            <div className="foot spread">
+                <div className="field">
+                  <label className="label" htmlFor="aPw">Password</label>
+                  <input type="password" id="aPw" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} value={pw} onChange={e => setPw(e.target.value)} />
+                </div>
+                <button className="btn" type="submit" disabled={busy}>{mode === 'in' ? 'Sign in' : 'Create account'}</button>
+              </form>
+              {mode === 'in' && <button className="link login-forgot" type="button" onClick={forgot}>Forgot password?</button>}
+            </>)}
+            <p className="login-switch">
+              {mode === 'in' ? 'New here? ' : 'Have an account? '}
               <button className="link" type="button" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setErr(''); }}>
-                {mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in'}
+                {mode === 'in' ? 'Create an account' : 'Sign in'}
               </button>
-              <button className="link" type="button" onClick={forgot}>Forgot password?</button>
-            </div>
+            </p>
           </>
         )}
         <p className="err" role="alert">{err}</p>
