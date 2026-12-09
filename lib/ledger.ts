@@ -65,7 +65,11 @@ export interface Stop { code: string; cur: string; rate: number; sym: string }
 export interface CheckItem { id: string; text: string; done: boolean }
 /** A pooled fund: everyone chips in and shared costs are paid from it. */
 export interface Fund { holder: string; target: number; cur: string }
-export interface PlanItem { id: string; day: string; time: string; title: string; place: string; done: boolean }
+export interface PlanItem { id: string; day: string; time: string; title: string; place: string; done: boolean;
+  /** Booking reference and a photo of the ticket (storage path), both optional. */
+  ref?: string; ticket?: string }
+/** Where the group sleeps: a hotel, Airbnb or hostel. Nights run from checkIn up to (not including) checkOut. */
+export interface Stay { id: string; name: string; address: string; checkIn: string; checkOut: string; ref: string; note: string; exp: string }
 export interface DayNote { note: string; mood: string }
 export interface Flight {
   id: string; airline: string; number: string; from: string; to: string;
@@ -112,6 +116,8 @@ export interface Trip {
   plan: PlanItem[];
   journal: Record<string, DayNote>; // by YYYY-MM-DD
   flights: Flight[];
+  /** Left out of the saved trip while empty (0013 adds it to the allowed fields). */
+  stays: Stay[];
   comments: Comment[];
   log: LogEntry[];
   view: string; // currency for totals: 'PHP' or `cur`
@@ -215,7 +221,13 @@ export function normalize(raw: any): Trip {
     plan: (Array.isArray(t.plan) ? t.plan : [])
       .filter((x: any) => x && date(x.day) && String(x.title || '').trim()) // eslint-disable-line @typescript-eslint/no-explicit-any
       .map((x: any) => ({ id: String(x.id || newId()), day: date(x.day), time: /^\d{2}:\d{2}$/.test(x.time) ? x.time : '', // eslint-disable-line @typescript-eslint/no-explicit-any
-        title: String(x.title).slice(0, 120), place: String(x.place || '').slice(0, 60), done: !!x.done })),
+        title: String(x.title).slice(0, 120), place: String(x.place || '').slice(0, 60), done: !!x.done,
+        ...(x.ref ? { ref: String(x.ref).slice(0, 60) } : {}), ...(x.ticket ? { ticket: String(x.ticket).slice(0, 300) } : {}) })),
+    stays: (Array.isArray(t.stays) ? t.stays : [])
+      .filter((x: any) => x && String(x.name || '').trim()) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .map((x: any) => ({ id: String(x.id || newId()), name: String(x.name).slice(0, 100), address: String(x.address || '').slice(0, 200), // eslint-disable-line @typescript-eslint/no-explicit-any
+        checkIn: date(x.checkIn), checkOut: date(x.checkOut), ref: String(x.ref || '').slice(0, 60), note: String(x.note || '').slice(0, 300), exp: String(x.exp || '').slice(0, 64) }))
+      .sort((a: Stay, b: Stay) => (a.checkIn || '9').localeCompare(b.checkIn || '9')),
     journal: Object.fromEntries(Object.entries(t.journal && typeof t.journal === 'object' ? t.journal : {})
       .filter(([d, v]: [string, any]) => date(d) && v && (String(v.note || '').trim() || v.mood)) // eslint-disable-line @typescript-eslint/no-explicit-any
       .map(([d, v]: [string, any]) => [d, { note: String(v.note || '').slice(0, 2000), mood: String(v.mood || '').slice(0, 8) }])), // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -509,8 +521,9 @@ function fromOldCalculator(S: any): Trip {
 
 /** Fields that belong to the shared trip document (not per-person or per-expense). */
 export function tripMeta(T: Trip) {
-  const { expenses, payments, comments, log, me, ownerId, accounts, inviteCode, inviteExpires, ...meta } = T; // eslint-disable-line @typescript-eslint/no-unused-vars
-  return meta;
+  const { expenses, payments, comments, log, me, ownerId, accounts, inviteCode, inviteExpires, stays, ...meta } = T; // eslint-disable-line @typescript-eslint/no-unused-vars
+  // Trips without stays don't carry the field, so they still save on databases without 0013.
+  return stays.length ? { ...meta, stays } : meta;
 }
 export const isShared = (T: Trip) => T.accounts.length > 1 || !!T.inviteCode;
 /** The invite link exists and hasn't expired. */
@@ -746,3 +759,72 @@ export function splitAmongPayers(sh: Record<string, number>, pc: Record<string, 
   }
   return rows;
 }
+
+/* ---------- Per-person statement ---------- */
+export interface StatementLine { e: Expense; paid: number; share: number } // cents in T.view
+export interface Statement {
+  person: string;
+  lines: StatementLine[];
+  sent: Payment[]; received: Payment[]; // confirmed payments
+  waiting: Payment[]; // not confirmed yet (not counted)
+  totals: { paid: number; share: number; sent: number; received: number; balance: number };
+  pays: Transfer[]; gets: Transfer[];
+}
+/** Everything one person paid, owes and sent, adding up to their balance (balance > 0 = others owe them). */
+export function statementOf(T: Trip, person: string): Statement {
+  const lines: StatementLine[] = [];
+  for (const e of [...T.expenses].sort((a, b) => (a.at || 0) - (b.at || 0))) {
+    const paidC = payerCents(T, e)[person] || 0;
+    const share = expShares(T, e)[person] || 0;
+    if (paidC || share) lines.push({ e, paid: paidC, share });
+  }
+  const mine = T.payments.filter(p => p.from === person || p.to === person);
+  const sent = mine.filter(p => !p.pending && p.from === person), received = mine.filter(p => !p.pending && p.to === person);
+  const c = (p: Payment) => Math.round(conv(T, p.amt, p.cur, T.view) * 100);
+  const { b } = balances(T);
+  const tr = settle(T);
+  return {
+    person, lines, sent, received, waiting: mine.filter(p => p.pending),
+    totals: {
+      paid: lines.reduce((s, l) => s + l.paid, 0), share: lines.reduce((s, l) => s + l.share, 0),
+      sent: sent.reduce((s, p) => s + c(p), 0), received: received.reduce((s, p) => s + c(p), 0), balance: b[person] ?? 0,
+    },
+    pays: tr.filter(x => x[0] === person), gets: tr.filter(x => x[1] === person),
+  };
+}
+
+/* ---------- Spending trends ---------- */
+export interface DaySpend { day: string; total: number; cats: Record<string, number> } // cents in T.view
+/** Spending per day of the trip (and any day with expenses outside it), with the daily average so far. */
+export function dailySpending(T: Trip, today = todayYmd()) {
+  const map = new Map<string, DaySpend>();
+  for (const d of tripDayList(T)) map.set(d, { day: d, total: 0, cats: {} });
+  for (const e of T.expenses) {
+    if (!e.at) continue;
+    const d = ymd(e.at);
+    const row = map.get(d) ?? { day: d, total: 0, cats: {} };
+    const c = cents(T, e.amt, e.cur);
+    row.total += c; row.cats[e.category] = (row.cats[e.category] || 0) + c;
+    map.set(d, row);
+  }
+  const days = [...map.values()].sort((a, b) => a.day.localeCompare(b.day));
+  // Average over the days that have happened (all of them once the trip is over), or the days with spending if there are no dates.
+  const counted = tripDayList(T).length ? days.filter(d => d.day <= today) : days.filter(d => d.total);
+  const sum = counted.reduce((s, d) => s + d.total, 0);
+  return { days, avg: counted.length ? Math.round(sum / counted.length) : 0, todayTotal: map.get(today)?.total ?? 0 };
+}
+
+/** Pesos spent in each month of a year, across trips (by the expense's date, or the trip's start if it has none). */
+export function monthlySpendingPHP(trips: Trip[], year: number) {
+  const out = Array.from({ length: 12 }, () => 0);
+  for (const T of trips) for (const e of T.expenses) {
+    const d = e.at ? ymd(e.at) : T.startDate;
+    if (!d || +d.slice(0, 4) !== year) continue;
+    out[+d.slice(5, 7) - 1] += conv(T, e.amt, e.cur, 'PHP');
+  }
+  return out.map(v => Math.round(v * 100) / 100);
+}
+
+/** The stay for the night of `day` (checked in on or before it, checking out after it). */
+export const stayOn = (T: Trip, day: string) => T.stays.find(s => s.checkIn && s.checkIn <= day && (!s.checkOut || s.checkOut > day));
+export const nights = (s: Stay) => (s.checkIn && s.checkOut ? Math.max(0, Math.round((ymdToMs(s.checkOut) - ymdToMs(s.checkIn)) / 864e5)) : 0);

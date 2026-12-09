@@ -224,7 +224,7 @@ describe('after 0011', () => {
       expect(await patch(ronna, { set: { journal: { d: 'x'.repeat(1100000) } } })).toMatch(/bad patch|too big/);
     });
     it('refuses bad patch shapes and lists other than plan, flights, checklist', async () => {
-      expect(await patch(ronna, { lists: { members: { upd: [], del: [] } } })).toMatch(/only plan, flights and checklist/);
+      expect(await patch(ronna, { lists: { members: { upd: [], del: [] } } })).toMatch(/only plan, flights/);
       expect(await patch(ronna, { set: [] })).toMatch(/bad patch/);
       expect(await patch(ronna, { evil: {} })).toMatch(/bad patch/);
     });

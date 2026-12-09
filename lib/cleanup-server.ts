@@ -60,7 +60,8 @@ export async function cleanupPhotos(admin: SupabaseClient, now = Date.now()) {
     const { data: trip, error } = await admin.from('trips').select('data').eq('id', tripId).maybeSingle();
     if (error) continue; // don't delete anything if we can't be sure
     if (!trip) { removed += await remove(admin, files.map(f => f.path)); continue; } // trip deleted: everything goes
-    const used = new Set<string>([str((trip.data as { cover?: string })?.cover)]);
+    const td = trip.data as { cover?: string; plan?: { ticket?: string }[] };
+    const used = new Set<string>([str(td?.cover), ...(Array.isArray(td?.plan) ? td.plan.map(p => str(p?.ticket)) : [])]);
     // Every item, not just the first 1000: a photo missing from this list would be deleted.
     let items: { kind: string; data: unknown }[];
     try { items = await fetchAll((a, z) => admin.from('trip_items').select('kind, data').eq('trip_id', tripId).in('kind', ['expense', 'payment']).order('id').range(a, z)); }

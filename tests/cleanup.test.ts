@@ -86,4 +86,11 @@ describe('photo cleanup', () => {
     await cleanupPhotos(admin, NOW);
     expect(removed).toEqual(['trips/t1/receipts/unused.jpg']);
   });
+
+  it('keeps ticket photos of plan items', async () => {
+    const { admin, removed } = fake({ 'trips/t1/tickets/p1-a.jpg': at(5 * DAY), 'trips/t1/tickets/old.jpg': at(5 * DAY) },
+      { trips: { t1: { plan: [{ id: 'p1', ticket: 'trips/t1/tickets/p1-a.jpg' }] } }, items: [], profiles: {}, users: [] });
+    await cleanupPhotos(admin, NOW);
+    expect(removed).toEqual(['trips/t1/tickets/old.jpg']);
+  });
 });

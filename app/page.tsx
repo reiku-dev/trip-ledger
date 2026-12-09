@@ -12,6 +12,7 @@ import { NotifyNudge } from '@/components/Notify';
 import { useSignedUrl } from '@/lib/media';
 import { airlineBy, flightCode } from '@/lib/flights';
 import { fmtTime, sortFlights } from '@/components/Flights';
+import { MonthChart } from '@/components/Trends';
 
 function TripCard({ T }: { T: Trip }) {
   const { sb } = useApp();
@@ -162,6 +163,8 @@ export default function HomePage() {
         <div className="stat"><span className="k">Trips</span><span className="v">{list.length}</span><small>all time</small></div>
         <div className="stat"><span className="k">Spent in {year}</span><span className="v sm">{peso(spentThisYear).replace(/\.\d\d$/, '')}</span><small>your trips</small></div>
       </div>
+
+      <MonthChart trips={list} year={year} />
 
       {list.some(T => tripYear(T) === year) && (
         <Link href="/wrapped" className="wrapped-banner"><span><b>Your {year} in travel</b><br /><span style={{ opacity: .8, fontSize: 'var(--fs-s)' }}>Trips, countries, days away, top buddy</span></span><span className="go">Open Insights</span></Link>
