@@ -30,6 +30,7 @@ import { AttentionCard } from './Attention';
 import { TravelDocsCard } from './TravelDocs';
 import { InstallmentFields, InstallmentsCard, InstNote, type PayReq } from './Installments';
 import type { SaveOpts } from '@/lib/store';
+import { DailySpendChart } from './Trends';
 
 const SYNC_TEXT: Record<string, string> = { idle: '', saving: 'Saving…', saved: 'Saved', offline: 'Offline · will sync', error: 'Not saved' };
 type Tab = 'overview' | 'days' | 'expenses' | 'settle' | 'me';
@@ -182,6 +183,8 @@ function Overview({ T }: { T: Trip }) {
           </>
         ) : <p className="empty">No expenses yet. Tap “Add expense” to log the first one.</p>}
       </section>
+
+      <DailySpendChart T={T} />
 
       <section className="card">
         <h2>Balances</h2>

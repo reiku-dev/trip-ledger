@@ -202,6 +202,15 @@ textarea { resize: vertical; }
 .tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding: 6px 0; margin: -6px 0; }
 .catbar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--line); }
 .catbar > span { display: block; height: 100%; }
+.daychart, .monthchart { position: relative; display: flex; align-items: flex-end; gap: 3px; height: 120px; margin-top: 10px; padding-bottom: 18px; }
+.dc-col, .mc-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; position: relative; }
+.dc-bar { display: flex; flex-direction: column-reverse; border-radius: 4px 4px 0 0; overflow: hidden; min-height: 0; }
+.dc-bar > span { display: block; min-height: 1px; }
+.mc-bar { background: var(--ink); border-radius: 4px 4px 0 0; opacity: .75; }
+.mc-col.now .mc-bar { opacity: 1; }
+.dc-col small, .mc-col small { position: absolute; bottom: -18px; left: 0; right: 0; text-align: center; font-size: 10px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.dc-col.today small, .mc-col.now small { color: var(--ink); font-weight: 700; }
+.avgline { position: absolute; left: 0; right: 0; height: 0; border-top: 1.5px dashed var(--muted); z-index: 1; pointer-events: none; }
 .bal { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .b { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
 .b .n { font-weight: 600; }

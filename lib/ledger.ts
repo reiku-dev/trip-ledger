@@ -779,3 +779,35 @@ export function statementOf(T: Trip, person: string): Statement {
     pays: tr.filter(x => x[0] === person), gets: tr.filter(x => x[1] === person),
   };
 }
+
+/* ---------- Spending trends ---------- */
+export interface DaySpend { day: string; total: number; cats: Record<string, number> } // cents in T.view
+/** Spending per day of the trip (and any day with expenses outside it), with the daily average so far. */
+export function dailySpending(T: Trip, today = todayYmd()) {
+  const map = new Map<string, DaySpend>();
+  for (const d of tripDayList(T)) map.set(d, { day: d, total: 0, cats: {} });
+  for (const e of T.expenses) {
+    if (!e.at) continue;
+    const d = ymd(e.at);
+    const row = map.get(d) ?? { day: d, total: 0, cats: {} };
+    const c = cents(T, e.amt, e.cur);
+    row.total += c; row.cats[e.category] = (row.cats[e.category] || 0) + c;
+    map.set(d, row);
+  }
+  const days = [...map.values()].sort((a, b) => a.day.localeCompare(b.day));
+  // Average over the days that have happened (all of them once the trip is over), or the days with spending if there are no dates.
+  const counted = tripDayList(T).length ? days.filter(d => d.day <= today) : days.filter(d => d.total);
+  const sum = counted.reduce((s, d) => s + d.total, 0);
+  return { days, avg: counted.length ? Math.round(sum / counted.length) : 0, todayTotal: map.get(today)?.total ?? 0 };
+}
+
+/** Pesos spent in each month of a year, across trips (by the expense's date, or the trip's start if it has none). */
+export function monthlySpendingPHP(trips: Trip[], year: number) {
+  const out = Array.from({ length: 12 }, () => 0);
+  for (const T of trips) for (const e of T.expenses) {
+    const d = e.at ? ymd(e.at) : T.startDate;
+    if (!d || +d.slice(0, 4) !== year) continue;
+    out[+d.slice(5, 7) - 1] += conv(T, e.amt, e.cur, 'PHP');
+  }
+  return out.map(v => Math.round(v * 100) / 100);
+}
