@@ -30,6 +30,7 @@ import { AttentionCard } from './Attention';
 import { TravelDocsCard } from './TravelDocs';
 import { InstallmentFields, InstallmentsCard, InstNote, type PayReq } from './Installments';
 import type { SaveOpts } from '@/lib/store';
+import { Donut } from './Charts';
 
 const SYNC_TEXT: Record<string, string> = { idle: '', saving: 'Saving…', saved: 'Saved', offline: 'Offline · will sync', error: 'Not saved' };
 type Tab = 'overview' | 'days' | 'expenses' | 'settle' | 'me';
@@ -169,8 +170,10 @@ function Overview({ T }: { T: Trip }) {
         <h2>Spending</h2>
         {sum ? (
           <>
-            <div className="catbar" role="img" aria-label="Spending by category">
-              {cats.map(([id, v]) => <span key={id} style={{ width: `${(v / sum) * 100}%`, background: categoryOf(id).color }} />)}
+            <div className="donut-wrap">
+              <Donut slices={cats.map(([id, v]) => ({ key: id, value: v, color: categoryOf(id).color, label: categoryOf(id).label }))}
+                center={money(T, sum / 100, V).replace(/\.\d\d$/, '')} sub={`${T.expenses.length} expense${T.expenses.length === 1 ? '' : 's'}`}
+                label={`Spending by category: ${cats.map(([id, v]) => `${categoryOf(id).label} ${Math.round((v / sum) * 100)}%`).join(', ')}`} />
             </div>
             <div className="list">
               {cats.map(([id, v]) => (

@@ -92,24 +92,7 @@ export function DaysTab({ T, update, onSettings }: { T: Trip; update: Update; on
                 {wx[d].rain != null && wx[d].rain! >= 20 && <span className="wx-rain">💧 {wx[d].rain}%</span>}
                 {d > today && <span className="wx-tag">forecast</span>}</div>
             ); })()}
-            {stay && <p className="stay-line">🏨 {stay.checkIn === d ? 'Check in: ' : ''}<b>{stay.name}</b>{stay.ref && <span className="hint"> · {stay.ref}</span>}</p>}
-            {!stay && T.stays.some(x => x.checkOut === d) && <p className="stay-line">🏨 Check out: <b>{T.stays.find(x => x.checkOut === d)!.name}</b></p>}
-            {sortFlights(T.flights.filter(f => f.date === d)).map(f => <div key={f.id} style={{ marginTop: 10 }}><FlightRow T={T} f={f} compact /></div>)}
-            {items.length > 0 && (
-              <ul className="plan">
-                {items.map(p => (
-                  <li key={p.id} className={p.done ? 'done' : ''}>
-                    <input type="checkbox" checked={p.done} aria-label={`Done: ${p.title}`} onChange={() => update(t => { const x = t.plan.find(y => y.id === p.id); if (x) x.done = !x.done; })} />
-                    <button type="button" onClick={() => setPlan({ day: d, item: p })}>
-                      {p.time && <span className="time">{fmtTime(p.time)}</span>}
-                      <span className="title">{p.title}</span>
-                      {p.place && <span className="place">📍 {p.place}</span>}
-                      {(p.ref || p.ticket) && <span className="place">🎟 {p.ref || 'Ticket'}</span>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <Timeline T={T} day={d} items={items} update={update} onPlan={p => setPlan({ day: d, item: p })} />
             {j?.note && <button type="button" className="journal" onClick={() => setNote(d)}>{j.note}</button>}
             <div className="day-acts">
               <button type="button" className="btn soft sm" onClick={() => setPlan({ day: d })}>+ Plan</button>
@@ -305,5 +288,49 @@ function StaySheet({ T, stay, days, update, onClose }: { T: Trip; stay?: Stay; d
         {stay && <button type="button" className="btn ghost block danger" onClick={() => { update(t => { t.stays = t.stays.filter(x => x.id !== stay.id); }); onClose(); }}>Remove stay</button>}
       </form>
     </Sheet>
+  );
+}
+
+const dirUrl = (q: string) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(q)}`;
+type Node = { key: string; sort: string; time: string; icon: string; kind: 'flight' | 'stay' | 'plan'; body: React.ReactNode; done?: boolean };
+
+/** One day as a timeline: flights, hotel check-out and check-in, and plans in time order. */
+function Timeline({ T, day, items, update, onPlan }: { T: Trip; day: string; items: PlanItem[]; update: Update; onPlan: (p: PlanItem) => void }) {
+  const nodes: Node[] = [];
+  const staying = stayOn(T, day);
+  for (const s of T.stays.filter(x => x.checkOut === day && x.checkIn !== day)) nodes.push({ key: 'o' + s.id, sort: '10:00~', time: '', icon: '🧳', kind: 'stay',
+    body: <><b>Check out · {s.name}</b>{s.ref && <small>Booking {s.ref}</small>}</> });
+  for (const f of sortFlights(T.flights.filter(x => x.date === day))) nodes.push({ key: 'f' + f.id, sort: f.dep || '00:00~', time: f.dep, icon: '✈', kind: 'flight',
+    body: <><FlightRow T={T} f={f} compact />{f.ref && <small>Booking {f.ref}</small>}</> });
+  for (const s of T.stays.filter(x => x.checkIn === day)) nodes.push({ key: 'i' + s.id, sort: '15:00~', time: '', icon: '🏨', kind: 'stay',
+    body: <><b>Check in · {s.name}</b>
+      <small>{[s.address, s.ref && `Booking ${s.ref}`, nights(s) && `${nights(s)} night${nights(s) === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</small>
+      {(s.address || s.name) && <a className="link" href={dirUrl(s.address || s.name)} target="_blank" rel="noopener noreferrer">Directions</a>}</> });
+  for (const p of items) nodes.push({ key: 'p' + p.id, sort: p.time || '23:59~' + p.title, time: p.time, icon: p.done ? '✓' : '•', kind: 'plan', done: p.done,
+    body: <>
+      <button type="button" className="tl-title" onClick={() => onPlan(p)}>{p.title}</button>
+      {(p.place || p.ref || p.ticket) && <small>{[p.place && `📍 ${p.place}`, (p.ref || p.ticket) && `🎟 ${p.ref || 'Ticket'}`].filter(Boolean).join(' · ')}</small>}
+      {p.place && <a className="link" href={dirUrl(p.place)} target="_blank" rel="noopener noreferrer">Directions</a>}
+    </> });
+  nodes.sort((a, b) => a.sort.localeCompare(b.sort));
+  if (!nodes.length && !staying) return null;
+  return (
+    <>
+      {staying && staying.checkIn !== day && <p className="stay-line">🏨 Staying at <b>{staying.name}</b>{staying.ref && <span className="hint"> · {staying.ref}</span>}</p>}
+      {nodes.length > 0 && (
+        <ol className="timeline">
+          {nodes.map(n => (
+            <li key={n.key} className={`tl-${n.kind}${n.done ? ' done' : ''}`}>
+              <span className="tl-time">{n.time ? fmtTime(n.time) : ''}</span>
+              {n.kind === 'plan' ? (
+                <input type="checkbox" className="tl-dot" checked={!!n.done} aria-label={`Done: ${items.find(p => 'p' + p.id === n.key)?.title}`}
+                  onChange={() => update(t => { const x = t.plan.find(y => 'p' + y.id === n.key); if (x) x.done = !x.done; })} />
+              ) : <span className="tl-dot" aria-hidden="true">{n.icon}</span>}
+              <div className="tl-body">{n.body}</div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </>
   );
 }
