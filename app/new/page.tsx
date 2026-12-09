@@ -42,6 +42,10 @@ export default function NewTripPage() {
   const [buddies, setBuddies] = useState<Buddy[]>([]);
   const [name, setName] = useState('');
   const [start, setStart] = useState('');
+  useEffect(() => { // from the calendar: /new?start=YYYY-MM-DD
+    const d = new URLSearchParams(window.location.search).get('start') || '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) setStart(d);
+  }, []);
   const [end, setEnd] = useState('');
   const [rate, setRate] = useState<RateInfo>({ rate: '', note: '', loading: false });
   const [me, setMe] = useState<string | null>(null);

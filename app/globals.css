@@ -1239,3 +1239,24 @@ input.tl-dot:checked::after { content: '✓'; color: #fff; font-size: 13px; font
 .r-receipts img, .r-receipts .r-ph { width: 100%; max-height: 360px; object-fit: contain; border: 1px solid #ddd; border-radius: 6px; background: #fafafa; display: block; }
 .r-receipts .r-ph { height: 160px; display: grid; place-items: center; color: #999; font-size: 12px; }
 .r-receipts figcaption { font-size: 11px; margin-top: 4px; color: #444; }
+
+/* Calendar */
+.cal-head { display: flex; align-items: center; justify-content: space-between; }
+.cal-head h1 { font-size: var(--fs-l); margin: 0; }
+.cal-head .icon-btn { font-size: 22px; }
+.cal-today { display: block; margin: 2px auto 0; font-size: var(--fs-s); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 6px; margin-top: 10px; }
+.cal-dow { text-align: center; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); padding-bottom: 4px; }
+.cal-cell { position: relative; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--ink); text-decoration: none; font-family: var(--f-num); font-size: var(--fs-m); }
+.cal-cell.trip { background: color-mix(in srgb, var(--tc) 20%, transparent); }
+.cal-cell.trip.s { border-top-left-radius: 22px; border-bottom-left-radius: 22px; }
+.cal-cell.trip.e { border-top-right-radius: 22px; border-bottom-right-radius: 22px; }
+.cal-cell.trip .cal-n { font-weight: 700; }
+.cal-cell.today .cal-n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--bg); }
+.cal-dots { position: absolute; bottom: 1px; font-size: 9px; line-height: 1; color: var(--muted); }
+.cal-trip { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: inherit; text-decoration: none; }
+.cal-trip .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cal-trip small { color: var(--muted); font-size: var(--fs-s); }
+.cal-sw { width: 6px; align-self: stretch; border-radius: 3px; }
+.cal-entry { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: inherit; text-decoration: none; }
+.cal-entry span:first-of-type { flex: 1; color: var(--muted); font-size: var(--fs-s); }
