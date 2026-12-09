@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import { conv, needsConfirm, tripCurs, fundStats, isLocal, money, newId, symOf, type Trip } from '@/lib/ledger';
+import type { SaveOpts } from '@/lib/store';
 import { Sheet } from './ui';
 
-type Update = (fn: (t: Trip) => void) => void;
+type Update = (fn: (t: Trip) => void, opts?: SaveOpts) => void;
 
 /** Common fund on the Overview: how much was collected, spent and is left, and who has chipped in. */
 export function FundCard({ T, update, onSetup }: { T: Trip; update: Update; onSetup: () => void }) {
@@ -94,6 +95,7 @@ export function FundSetupSheet({ T, update, onClose }: { T: Trip; update: Update
     e.preventDefault();
     if (!holder) return;
     const tg = Math.max(0, Math.round((parseFloat(target) || 0) * 100) / 100);
+    const was = T.fund?.holder || '';
     update(t => {
       const old = t.fund?.holder;
       t.fund = { holder, target: tg, cur: isLocal(T) ? 'PHP' : cur };
@@ -102,7 +104,7 @@ export function FundSetupSheet({ T, update, onClose }: { T: Trip; update: Update
         t.payments.forEach(p => { if (p.fund && p.to === old) p.to = holder; });
         t.expenses.forEach(x => { if (x.fromFund && x.paid === old) x.paid = holder; });
       }
-    });
+    }, was && was !== holder ? { server: { fn: 'sync_fund_items', args: { old_holder: was } } } : undefined);
     onClose();
   }
   return (
@@ -123,7 +125,8 @@ export function FundSetupSheet({ T, update, onClose }: { T: Trip; update: Update
         <button className="btn block" type="submit">{T.fund ? 'Save' : 'Start common fund'}</button>
         {T.fund && (
           <button type="button" className="btn ghost block" onClick={() => {
-            update(t => { t.fund = null; t.payments.forEach(p => { p.fund = false; }); t.expenses.forEach(x => { x.fromFund = false; }); });
+            update(t => { t.fund = null; t.payments.forEach(p => { p.fund = false; }); t.expenses.forEach(x => { x.fromFund = false; }); },
+              { server: { fn: 'sync_fund_items', args: { old_holder: T.fund?.holder || '' } } });
             onClose();
           }}>Turn off common fund</button>
         )}

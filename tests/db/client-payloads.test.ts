@@ -1,0 +1,51 @@
+// What the app really sends must pass 0011's checks: a full trip's details (new trip, and the direct-update
+// fallback), every kind of patch, and items made by normalize().
+import { beforeAll, describe, expect, it } from 'vitest';
+import { normalize, tripMeta } from '../../lib/ledger';
+import { makePatch } from '../../lib/store';
+import { Sim } from './supabase-sim';
+
+const REY = '11111111-1111-1111-1111-111111111111';
+const full = () => normalize({
+  id: 'tx', name: 'Japan + Korea', country: 'Japan', countryCode: 'JP', places: ['Tokyo'], startDate: '2026-12-20', endDate: '2026-12-28',
+  cur: 'JPY', sym: '¥', rate: 0.37, more: [{ code: 'KR', cur: 'KRW', sym: '₩', rate: 0.042, places: ['Seoul'] }], members: ['Rey', 'Ronna'], me: 'Rey',
+  presence: { Ronna: { from: '2026-12-22', to: '' } }, budget: 50000, budgetCur: 'PHP', cover: 'trips/tx/cover-a.jpg',
+  checklist: [{ id: 'c1', text: 'Passport', done: false }], fund: { holder: 'Rey', target: 2000, cur: 'PHP' },
+  plan: [{ id: 'p1', date: '2026-12-20', time: '09:00', title: 'Shibuya' }], journal: { '2026-12-20': { note: 'Day one', mood: '😀' } },
+  flights: [{ id: 'f1', airline: '5J', number: '5J 5054', from: 'MNL', to: 'NRT', date: '2026-12-20', dep: '06:00', who: ['Rey'] }],
+  expenses: [{ id: 'e1', desc: 'Ramen', amt: 1200, cur: 'JPY', paid: 'Rey', split: ['Rey', 'Ronna'], by: 'Rey', at: 1 }],
+} as never);
+
+describe('app payloads vs 0011 checks', () => {
+  let s: Sim;
+  beforeAll(async () => {
+    s = await Sim.create();
+    await s.admin(`insert into auth.users values ($1)`, [REY]);
+  }, 60000);
+
+  it('a new trip with every field filled is accepted', async () => {
+    const meta = tripMeta(full());
+    expect(await s.tryAs({ uid: REY }, `insert into trips (id, user_id, data) values ('tx', $1, $2)`, [REY, JSON.stringify(meta)])).toBe('');
+    expect(await s.tryAs({ uid: REY }, `insert into trip_members (trip_id, user_id, role, member_name) values ('tx', $1, 'owner', 'Rey')`, [REY])).toBe('');
+  });
+  it('the whole-trip fallback update is accepted', async () => {
+    const meta = { ...tripMeta(full()), name: 'Renamed', fund: null };
+    expect(await s.tryAs({ uid: REY }, `update trips set data = $1 where id = 'tx'`, [JSON.stringify(meta)])).toBe('');
+  });
+  it('patches the app makes are accepted', async () => {
+    const a = tripMeta(full()) as unknown as Record<string, unknown>;
+    const b = structuredClone(a) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    b.name = 'Patched'; b.plan = [...b.plan, { id: 'p2', title: 'Myeongdong' }]; b.checklist = []; b.journal = { '2026-12-21': { note: 'x' } };
+    b.flights[0].dep = '07:00'; b.presence = {}; b.more = []; b.budget = 0;
+    const p = makePatch(a, b)!;
+    expect(await s.tryAs({ uid: REY }, `select patch_trip('tx', $1)`, [JSON.stringify(p)])).toBe('');
+    const [{ data }] = await s.admin<{ data: Record<string, unknown> }>(`select data from trips where id='tx'`);
+    expect(data.name).toBe('Patched');
+  });
+  it('items as normalize() makes them are accepted', async () => {
+    const T = full();
+    for (const [kind, x] of [['expense', T.expenses[0]]] as const) {
+      expect(await s.tryAs({ uid: REY }, `insert into trip_items (trip_id, id, kind, data) values ('tx', $1, $2, $3)`, [x.id, kind, JSON.stringify(x)])).toBe('');
+    }
+  });
+});

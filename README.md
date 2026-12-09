@@ -50,6 +50,7 @@ supabase/migrations/    Database table + RLS policies
    Then run [`supabase/migrations/0002_profiles.sql`](supabase/migrations/0002_profiles.sql) the same way. It creates the private `profiles` table (passport, visas, emergency contact, places visited).
    Then run [`supabase/migrations/0003_shared_trips.sql`](supabase/migrations/0003_shared_trips.sql). It adds shared trips: `trip_members`, `trip_items` (one row per expense/payment), invite codes, and the `join_trip` / `trip_preview` functions. It also moves existing expenses into `trip_items`.
    Then run [`supabase/migrations/0004_delete_account.sql`](supabase/migrations/0004_delete_account.sql). It lets people delete their own account (required by Google Play).
+   Then run the rest in order, `0005` to `0011`. `0011_security_hardening.sql` tightens who may change what; see [docs/security.md](docs/security.md).
 3. Go to **Project Settings → API** (or click **Connect**) and copy the **Project URL** and the **publishable key** (or legacy **anon** key).
 
 ### 2. Local development
@@ -115,7 +116,7 @@ Open the app once while online so it can cache itself for offline use.
 - **Data model:** one row per trip, with the whole trip as JSON in `trips.data`. Each trip is edited by one owner, so whole-document upserts keep sync simple. If several people need to edit the same trip later, split it into `trip_members` / `expenses` / `payments` tables.
 - **Exchange rates:** each trip keeps its own rate. To change the defaults for new trips, edit `lib/currencies.ts` (approximate reference rates as of late Nov 2026).
 - **Offline:** `lib/store.ts` writes every change to `localStorage` first, then upserts to Supabase. Failed writes stay queued and retry when the browser goes online or the app comes back to the foreground. Signing out clears the local copy.
-- **Keep-alive:** the Supabase free plan pauses a project after about a week with no activity. `vercel.json` schedules a Vercel Cron Job that calls `/api/keepalive` once a day (01:00 UTC = 9:00 AM Philippine time), which runs a tiny query against the database. Optional: add a `CRON_SECRET` environment variable in Vercel so only Vercel's cron can call it. Check runs under Vercel → Settings → Cron Jobs.
+- **Keep-alive:** the Supabase free plan pauses a project after about a week with no activity. `vercel.json` schedules a Vercel Cron Job that calls `/api/keepalive` once a day (01:00 UTC = 9:00 AM Philippine time), which runs a tiny query against the database. **Required:** set a `CRON_SECRET` environment variable in Vercel (Production; at least 16 random characters, e.g. `openssl rand -hex 32`). Vercel Cron sends it automatically as `Authorization: Bearer …`. Without it the endpoint refuses every call (HTTP 500), so the keep-alive, reminders and photo cleanup stop; a wrong or missing token gets HTTP 401. Check runs under Vercel → Settings → Cron Jobs.
 
 ## Google Play (Trusted Web Activity)
 
