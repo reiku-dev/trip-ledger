@@ -7,6 +7,8 @@ import { alt, conv, dailySpending, daysLeft, defaultChecklist, grandTotal, tripD
 import { compressImage, mediaPath, removeImage, uploadImage, useSignedUrl } from '@/lib/media';
 import { Sheet } from './ui';
 import { Gauge } from './Charts';
+import { CatIcon } from './ui';
+import { CATEGORIES } from '@/lib/categories';
 import { CITY_SUGGESTIONS, PH_SPOTS } from '@/lib/cities';
 
 type Update = (fn: (t: Trip) => void) => void;
@@ -43,6 +45,22 @@ export function BudgetCard({ T, onEdit }: { T: Trip; onEdit: () => void }) {
         <div><b className="num">{avgB ? money(T, avgB, T.budgetCur) : '—'}</b><small>daily average</small></div>
         <div><b className="num">{perDay ? money(T, perDay, T.budgetCur) : d > 0 ? '—' : money(T, todayB, T.budgetCur)}</b><small>{perDay ? `per day for ${d} day${d === 1 ? '' : 's'}` : d > 0 ? 'per day left' : 'today'}</small></div>
       </div>
+      {Object.keys(T.catBudgets).length > 0 && (
+        <div className="catbars">
+          {CATEGORIES.filter(c => T.catBudgets[c.id]).map(c => {
+            const lim = T.catBudgets[c.id]!;
+            const used = conv(T, T.expenses.filter(e => e.category === c.id).reduce((s, e) => s + conv(T, e.amt, e.cur, T.view), 0), T.view, T.budgetCur);
+            const p = (used / lim) * 100;
+            return (
+              <div key={c.id} className="catbar-row">
+                <CatIcon id={c.id} color={c.color} />
+                <div><span className="between"><b>{c.label}</b><span className={`num ${p > 100 ? 'neg' : ''}`}>{money(T, used, T.budgetCur).replace(/\.\d\d$/, '')} / {money(T, lim, T.budgetCur).replace(/\.\d\d$/, '')}</span></span>
+                  <span className="progress" role="img" aria-label={`${c.label}: ${Math.round(p)}% of its budget`}><span style={{ width: `${Math.min(100, p)}%`, background: p > 100 ? 'var(--owe)' : p >= 80 ? 'var(--warn)' : c.color }} /></span></div>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {!isLocal(T) && <p className="hint">{alt(T, T.budget, T.budgetCur)} budget.</p>}
     </section>
   );
@@ -51,6 +69,14 @@ export function BudgetCard({ T, onEdit }: { T: Trip; onEdit: () => void }) {
 export function BudgetSheet({ T, update, onClose }: { T: Trip; update: Update; onClose: () => void }) {
   const [amt, setAmt] = useState(T.budget ? String(T.budget) : '');
   const [cur, setCur] = useState(T.budgetCur);
+  const [cats, setCats] = useState<Record<string, string>>(() => Object.fromEntries(CATEGORIES.map(c => [c.id, T.catBudgets[c.id] ? String(T.catBudgets[c.id]) : ''])));
+  const sumCats = Object.values(cats).reduce((s, v) => s + (parseFloat(v) || 0), 0);
+  function save() {
+    const v = parseFloat(amt);
+    const cb = Object.fromEntries(Object.entries(cats).map(([k, x]) => [k, Math.round((parseFloat(x) || 0) * 100) / 100]).filter(([, x]) => (x as number) > 0));
+    update(t => { t.budget = v > 0 ? v : sumCats > 0 ? sumCats : 0; t.budgetCur = cur; t.catBudgets = cb; });
+    onClose();
+  }
   return (
     <Sheet title="Trip budget" onClose={onClose}>
       <p className="hint">The whole group&apos;s total for this trip. Each person&apos;s share shows under Mine.</p>
@@ -60,10 +86,22 @@ export function BudgetSheet({ T, update, onClose }: { T: Trip; update: Update; o
             {tripCurs(T).map(c => <label key={c}><input type="radio" name="bCur" checked={cur === c} onChange={() => setCur(c)} />{c === 'PHP' ? '₱' : symOf(T, c).trim()}</label>)}
           </div>
         )}
-        <input type="number" min="0" inputMode="decimal" placeholder="0" aria-label="Budget amount" value={amt} onChange={e => setAmt(e.target.value)} autoFocus />
+        <input type="number" min="0" inputMode="decimal" placeholder={sumCats ? String(sumCats) : '0'} aria-label="Budget amount" value={amt} onChange={e => setAmt(e.target.value)} autoFocus />
       </div>
-      <button className="btn block" type="button" onClick={() => { const v = parseFloat(amt); update(t => { t.budget = v > 0 ? v : 0; t.budgetCur = cur; }); onClose(); }}>Save budget</button>
-      {T.budget > 0 && <button className="link" type="button" style={{ alignSelf: 'center', color: 'var(--owe)' }} onClick={() => { update(t => { t.budget = 0; }); onClose(); }}>Remove budget</button>}
+      <details className="field" open={Object.keys(T.catBudgets).length > 0}>
+        <summary className="label" style={{ cursor: 'pointer' }}>Per category (optional)</summary>
+        <div className="stack" style={{ gap: 8, marginTop: 8 }}>
+          {CATEGORIES.map(c => (
+            <label key={c.id} className="catbud">
+              <CatIcon id={c.id} color={c.color} /><span>{c.label}</span>
+              <input type="number" min="0" inputMode="decimal" placeholder="No limit" aria-label={`${c.label} budget`} value={cats[c.id]} onChange={e => setCats(x => ({ ...x, [c.id]: e.target.value }))} />
+            </label>
+          ))}
+          {sumCats > 0 && <p className="hint">Categories add up to {money(T, sumCats, cur)}{parseFloat(amt) > 0 && Math.abs(sumCats - parseFloat(amt)) > 0.5 ? `; the total budget is ${money(T, parseFloat(amt), cur)}` : ''}.</p>}
+        </div>
+      </details>
+      <button className="btn block" type="button" onClick={save}>Save budget</button>
+      {T.budget > 0 && <button className="link" type="button" style={{ alignSelf: 'center', color: 'var(--owe)' }} onClick={() => { update(t => { t.budget = 0; t.catBudgets = {}; }); onClose(); }}>Remove budget</button>}
     </Sheet>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { dailySpend, dailySpending, money, newId, nights, stayOn, todayYmd, type DayNote, type PlanItem, type Stay, type Trip } from '@/lib/ledger';
+import { dailySpend, dailySpending, money, newId, nights, stayOn, todayYmd, type DayNote, type PlanItem, type SavedPlace, type Stay, type Trip } from '@/lib/ledger';
 import { useApp } from '@/app/providers';
 import { compressImage, mediaPath, uploadImage, useSignedUrl } from '@/lib/media';
 import { categoryOf } from '@/lib/categories';
@@ -45,6 +45,8 @@ export function DaysTab({ T, update, onSettings }: { T: Trip; update: Update; on
         <button type="button" className="btn soft" onClick={onSettings}>Set trip dates</button>
       </section>
       <StaysCard T={T} update={update} days={days} />
+      <SavedPlacesCard T={T} update={update} days={days} />
+      <NotesCard T={T} update={update} />
     </>
   );
 
@@ -76,6 +78,8 @@ export function DaysTab({ T, update, onSettings }: { T: Trip; update: Update; on
       </section>
 
       <StaysCard T={T} update={update} days={days} />
+      <SavedPlacesCard T={T} update={update} days={days} />
+      <NotesCard T={T} update={update} />
 
       {days.map((d, i) => {
         const stay = stayOn(T, d);
@@ -332,5 +336,110 @@ function Timeline({ T, day, items, update, onPlan }: { T: Trip; day: string; ite
         </ol>
       )}
     </>
+  );
+}
+
+const KINDS: [SavedPlace['kind'], string, string][] = [['eat', '🍜', 'Food'], ['see', '📸', 'Sights'], ['shop', '🛍', 'Shopping'], ['other', '📍', 'Other']];
+
+/** Places someone wants to go, shared with the group; one tap adds one to a day's plan. */
+function SavedPlacesCard({ T, update, days }: { T: Trip; update: Update; days: string[] }) {
+  const [edit, setEdit] = useState<SavedPlace | 'new' | null>(null);
+  const [kind, setKind] = useState<'all' | SavedPlace['kind']>('all');
+  const [planFor, setPlanFor] = useState<SavedPlace | null>(null);
+  const shown = T.saved.filter(x => kind === 'all' || x.kind === kind);
+  return (
+    <section className="card">
+      <div className="between"><h2>Saved places</h2><button type="button" className="btn soft sm" onClick={() => setEdit('new')}>+ Save a place</button></div>
+      {T.saved.length > 1 && (
+        <div className="rchips" role="group" aria-label="Filter">
+          {[['all', '', 'All'] as const, ...KINDS].filter(([k]) => k === 'all' || T.saved.some(x => x.kind === k)).map(([k, ic, l]) => (
+            <button key={k} type="button" className={`chip${kind === k ? ' on' : ''}`} onClick={() => setKind(k)}>{ic} {l}</button>
+          ))}
+        </div>
+      )}
+      {shown.length ? (
+        <div className="list">
+          {shown.map(x => (
+            <div className="item" key={x.id}>
+              <span className="lead" aria-hidden="true">{KINDS.find(k => k[0] === x.kind)?.[1]}</span>
+              <button type="button" className="t" style={{ background: 'none', border: 0, padding: 0, font: 'inherit', textAlign: 'left', color: 'inherit', cursor: 'pointer' }} onClick={() => setEdit(x)}>{x.name}</button>
+              <span className="s">{[x.note, x.by && `saved by ${x.by}`].filter(Boolean).join(' · ')}</span>
+              <span className="v" style={{ display: 'flex', gap: 10 }}>
+                <a className="link" href={dirUrl(x.addr || x.name)} target="_blank" rel="noopener noreferrer">Directions</a>
+                {days.length > 0 && <button type="button" className="link" onClick={() => setPlanFor(x)}>Plan it</button>}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : <p className="hint">Save restaurants, sights and shops you want to try, so everyone can see them and add them to a day.</p>}
+      {planFor && (
+        <Sheet title={`Add “${planFor.name}” to…`} onClose={() => setPlanFor(null)}>
+          <div className="stack" style={{ gap: 8 }}>
+            {days.map((d, i) => (
+              <button key={d} type="button" className="btn ghost block" onClick={() => {
+                update(t => { t.plan.push({ id: newId(), day: d, time: '', title: planFor.name.slice(0, 120), place: (planFor.addr || planFor.name).slice(0, 60), done: false }); });
+                setPlanFor(null);
+              }}>Day {i + 1} · {dayLabel(d)}</button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+      {edit && <SavedSheet T={T} place={edit === 'new' ? undefined : edit} update={update} onClose={() => setEdit(null)} />}
+    </section>
+  );
+}
+
+function SavedSheet({ T, place, update, onClose }: { T: Trip; place?: SavedPlace; update: Update; onClose: () => void }) {
+  const [name, setName] = useState(place?.name ?? '');
+  const [kind, setKind] = useState<SavedPlace['kind']>(place?.kind ?? 'eat');
+  const [note, setNote] = useState(place?.note ?? '');
+  const [addr, setAddr] = useState(place?.addr ?? '');
+  const [err, setErr] = useState('');
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return setErr('Name the place.');
+    const v: SavedPlace = { id: place?.id ?? newId(), name: name.trim().slice(0, 100), kind, note: note.trim().slice(0, 300), addr: addr.trim().slice(0, 200), by: place?.by ?? T.me };
+    update(t => { const i = t.saved.findIndex(x => x.id === v.id); if (i >= 0) t.saved[i] = v; else t.saved.push(v); });
+    onClose();
+  }
+  return (
+    <Sheet title={place ? 'Edit place' : 'Save a place'} onClose={onClose}>
+      <form className="stack" onSubmit={save}>
+        <div className="field"><label className="label" htmlFor="svName">Name</label>
+          <input id="svName" type="text" value={name} maxLength={100} placeholder="e.g. Ichiran Shibuya" autoFocus={!place} onChange={e => { setName(e.target.value); setErr(''); }} /></div>
+        <div className="seg" role="radiogroup" aria-label="Kind">
+          {KINDS.map(([k, ic, l]) => <label key={k}><input type="radio" name="svKind" checked={kind === k} onChange={() => setKind(k)} />{ic} {l}</label>)}
+        </div>
+        <div className="field"><label className="label" htmlFor="svAddr">Address or area (optional)</label>
+          <input id="svAddr" type="text" value={addr} maxLength={200} onChange={e => setAddr(e.target.value)} /></div>
+        <div className="field"><label className="label" htmlFor="svNote">Note (optional)</label>
+          <input id="svNote" type="text" value={note} maxLength={300} placeholder="e.g. Try the tonkotsu, open till 2 AM" onChange={e => setNote(e.target.value)} /></div>
+        <p className="err" role="alert">{err}</p>
+        <button className="btn block" type="submit">{place ? 'Save' : 'Save place'}</button>
+        {place && <button type="button" className="btn ghost block danger" onClick={() => { update(t => { t.saved = t.saved.filter(x => x.id !== place.id); }); onClose(); }}>Remove</button>}
+      </form>
+    </Sheet>
+  );
+}
+
+/** Shared notes for the whole trip: packing reminders, Wi-Fi passwords, meeting points. */
+function NotesCard({ T, update }: { T: Trip; update: Update }) {
+  const [text, setText] = useState(T.notes);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => { if (!editing) setText(T.notes); }, [T.notes, editing]);
+  const save = () => { setEditing(false); if (text !== T.notes) update(t => { t.notes = text.slice(0, 5000); }); };
+  return (
+    <section className="card">
+      <div className="between"><h2>Trip notes</h2>{T.notes && !editing && <button type="button" className="btn soft sm" onClick={() => setEditing(true)}>Edit</button>}</div>
+      {editing || !T.notes ? (
+        <>
+          <label className="sr-only" htmlFor="tNotes">Trip notes</label>
+          <textarea id="tNotes" rows={editing ? 6 : 2} maxLength={5000} value={text} placeholder="Shared with everyone on the trip: meeting points, Wi-Fi, what to bring…"
+            onFocus={() => setEditing(true)} onChange={e => setText(e.target.value)} />
+          {editing && <div className="row" style={{ gap: 8 }}><button type="button" className="btn sm" onClick={save}>Save notes</button>
+            <button type="button" className="btn ghost sm" onClick={() => { setText(T.notes); setEditing(false); }}>Cancel</button></div>}
+        </>
+      ) : <p className="notes-text">{T.notes}</p>}
+    </section>
   );
 }
