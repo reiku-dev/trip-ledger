@@ -2,11 +2,11 @@
 
 import { Suspense } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useApp, useRequireUser } from '../providers';
 import {
   balances, conv, fmtD, rateOf, tripCountries, tripCurs, fundStats, isLocal, money, settle, symOf, tripDates, tripDayList, ymd, type Trip,
-  paidByText,
+  paidByText, statementOf,
 } from '@/lib/ledger';
 import { categoryOf } from '@/lib/categories';
 import { countryName, flag, provinceName } from '@/lib/countries';
@@ -38,8 +38,81 @@ function csvFor(T: Trip) {
   return '﻿' + rows.map(r => r.map(q).join(',')).join('\r\n');
 }
 
+/** One person's statement: what they paid, their share of each expense, payments, and what's left. */
+function StatementView({ T, person }: { T: Trip; person: string }) {
+  const V = T.view, L = isLocal(T);
+  const st = statementOf(T, person), t = st.totals;
+  const m = (c: number) => money(T, c / 100, V);
+  return (
+    <article className="report">
+      <header className="r-head">
+        <div className="r-kicker">Trip Ledger · Statement</div>
+        <h1>{person}</h1>
+        <p>{tripCountries(T).map(flag).join('')} {T.name} · {tripDates(T)}</p>
+      </header>
+      <section className="r-sum">
+        <div><span>Paid</span><b>{m(t.paid)}</b></div>
+        <div><span>Share of costs</span><b>{m(t.share)}</b></div>
+        <div><span>{t.balance > 0 ? 'Gets back' : t.balance < 0 ? 'Still owes' : 'Balance'}</span><b>{t.balance === 0 ? 'Settled' : m(Math.abs(t.balance))}</b></div>
+      </section>
+
+      <h2>What&apos;s left</h2>
+      {st.pays.length || st.gets.length ? (
+        <table><tbody>
+          {st.pays.map(([, to, c]) => <tr key={'p' + to}><td>{person} pays {to}</td><td className="n">{m(c)}</td></tr>)}
+          {st.gets.map(([from, , c]) => <tr key={'g' + from}><td>{from} pays {person}</td><td className="n">{m(c)}</td></tr>)}
+        </tbody></table>
+      ) : <p>{person} is settled with everyone.</p>}
+
+      <h2>Expenses</h2>
+      {st.lines.length ? (
+        <table className="r-exp">
+          <thead><tr><th>Date</th><th>What for</th><th className="n">Total</th><th className="n">Paid</th><th className="n">Share</th></tr></thead>
+          <tbody>
+            {st.lines.map(({ e, paid, share }) => (
+              <tr key={e.id}>
+                <td className="nw">{e.at ? fmtD(e.at) : ''}</td>
+                <td>{e.desc}<small>{categoryOf(e.category).label} · split {e.split.length === T.members.length ? 'with everyone' : `between ${e.split.join(', ')}`}</small></td>
+                <td className="n">{money(T, e.amt, e.cur)}{!L && e.cur !== V && <small>{money(T, conv(T, e.amt, e.cur, V), V)}</small>}</td>
+                <td className="n">{paid ? m(paid) : ''}</td>
+                <td className="n">{share ? m(share) : ''}</td>
+              </tr>
+            ))}
+            <tr className="r-total"><td /><td><b>Total</b></td><td /><td className="n"><b>{m(t.paid)}</b></td><td className="n"><b>{m(t.share)}</b></td></tr>
+          </tbody>
+        </table>
+      ) : <p>No expenses with {person}.</p>}
+
+      {(st.sent.length > 0 || st.received.length > 0 || st.waiting.length > 0) && (<>
+        <h2>Payments</h2>
+        <table><tbody>
+          {[...st.sent, ...st.received, ...st.waiting].sort((a, b) => (a.at || 0) - (b.at || 0)).map(p => (
+            <tr key={p.id}><td className="nw">{p.at ? fmtD(p.at) : ''}</td>
+              <td>{p.from === person ? `Sent to ${p.fund ? 'the common fund' : p.to}` : `Received from ${p.from}`}{p.pending && ' (not confirmed yet, not counted)'}{p.ref && <small>Ref {p.ref}</small>}</td>
+              <td className="n">{money(T, p.amt, p.cur)}</td></tr>
+          ))}
+        </tbody></table>
+      </>)}
+
+      <h2>How it adds up</h2>
+      <table><tbody>
+        <tr><td>Paid for the group</td><td className="n">{m(t.paid)}</td></tr>
+        <tr><td>Minus share of costs</td><td className="n">−{m(t.share)}</td></tr>
+        {t.sent > 0 && <tr><td>Plus payments sent</td><td className="n">{m(t.sent)}</td></tr>}
+        {t.received > 0 && <tr><td>Minus payments received</td><td className="n">−{m(t.received)}</td></tr>}
+        <tr className="r-total"><td><b>{t.balance > 0 ? 'Gets back' : t.balance < 0 ? 'Still owes' : 'Settled'}</b></td><td className="n"><b>{t.balance ? m(Math.abs(t.balance)) : ''}</b></td></tr>
+      </tbody></table>
+      {!L && <p className="hint">Amounts in {V}{tripCurs(T).filter(c => c !== V).length ? ` at ${tripCurs(T).filter(c => c !== 'PHP').map(c => `${symOf(T, c).trim()}1 = ₱${rateOf(T, c)}`).join(', ')}` : ''}.</p>}
+      <footer className="r-foot">Made with Trip Ledger · mytrip-ledger.vercel.app · {fmtD(Date.now(), true)}</footer>
+    </article>
+  );
+}
+
 function Report() {
-  const id = useSearchParams().get('id') || '';
+  const params = useSearchParams();
+  const router = useRouter();
+  const id = params.get('id') || '';
+  const person = params.get('person') || '';
   const user = useRequireUser();
   const { snap } = useApp();
   if (!user) return <p className="empty center">Loading…</p>;
@@ -68,11 +141,22 @@ function Report() {
     <>
       <header className="topbar no-print"><Link className="back" href={`/trip?id=${encodeURIComponent(T.id)}`}>‹ {T.name}</Link></header>
       <div className="report-actions no-print">
+        <div className="field" style={{ flexBasis: '100%' }}>
+          <label className="label" htmlFor="rWho">Show</label>
+          <select id="rWho" value={T.members.includes(person) ? person : ''} onChange={e => {
+            const q = new URLSearchParams({ id: T.id, ...(e.target.value ? { person: e.target.value } : {}) });
+            router.replace(`/report?${q}`);
+          }}>
+            <option value="">Whole trip</option>
+            {T.members.map(m => <option key={m} value={m}>Statement for {m}</option>)}
+          </select>
+        </div>
         <button type="button" className="btn mango" onClick={() => window.print()}>Save as PDF</button>
         <button type="button" className="btn soft" onClick={download}>Download spreadsheet</button>
         <p className="hint">“Save as PDF” opens print. Choose <b>Save as PDF</b> as the printer. The spreadsheet opens in Excel or Google Sheets.</p>
       </div>
 
+      {T.members.includes(person) ? <StatementView T={T} person={person} /> : (
       <article className="report">
         <header className="r-head">
           <div className="r-kicker">Trip Ledger · Trip report</div>
@@ -103,7 +187,7 @@ function Report() {
         <table>
           <thead><tr><th>Person</th><th className="n">Paid</th><th className="n">Share</th><th className="n">Balance</th></tr></thead>
           <tbody>{T.members.map(m => (
-            <tr key={m}><td>{m}</td><td className="n">{money(T, paid[m] / 100, V)}</td><td className="n">{money(T, owed[m] / 100, V)}</td>
+            <tr key={m}><td><Link href={`/report?id=${encodeURIComponent(T.id)}&person=${encodeURIComponent(m)}`}>{m}</Link></td><td className="n">{money(T, paid[m] / 100, V)}</td><td className="n">{money(T, owed[m] / 100, V)}</td>
               <td className={`n ${b[m] > 0 ? 'pos' : b[m] < 0 ? 'neg' : ''}`}>{b[m] === 0 ? 'Settled' : `${b[m] > 0 ? 'gets ' : 'owes '}${money(T, Math.abs(b[m]) / 100, V)}`}</td></tr>
           ))}</tbody>
         </table>
@@ -156,6 +240,7 @@ function Report() {
 
         <footer className="r-foot">Made with Trip Ledger · mytrip-ledger.vercel.app · {fmtD(Date.now(), true)}</footer>
       </article>
+      )}
     </>
   );
 }

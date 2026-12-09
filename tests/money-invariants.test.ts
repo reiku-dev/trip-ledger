@@ -1,6 +1,6 @@
 // Property checks on the money math with many random trips: no cent is created or lost.
 import { describe, expect, it } from 'vitest';
-import { balances, expShares, normalize, payerCents, settle, type Trip } from '../lib/ledger';
+import { balances, expShares, normalize, payerCents, settle, statementOf, type Trip } from '../lib/ledger';
 
 function rng(seed: number) { return () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31); }
 const pick = <T,>(r: () => number, xs: T[]) => xs[Math.floor(r() * xs.length)];
@@ -42,6 +42,15 @@ describe('money invariants (500 random trips)', () => {
       for (const [from, to, c] of settle(T)) { b[from] += c; b[to] -= c; }
       // settle() skips pairs whose net is a single cent, so at most 1 cent per other person can be left.
       for (const m of T.members) expect(Math.abs(b[m]), `seed ${s} ${m}`).toBeLessThanOrEqual(T.members.length - 1);
+    }
+  });
+  it('each person\'s statement adds up to their balance', () => {
+    for (let s = 1; s <= 500; s++) {
+      const T = randomTrip(s);
+      for (const m of T.members) {
+        const st = statementOf(T, m), t = st.totals;
+        expect(t.paid - t.share + t.sent - t.received, `seed ${s} ${m}`).toBe(t.balance);
+      }
     }
   });
 });

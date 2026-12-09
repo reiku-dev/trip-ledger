@@ -746,3 +746,36 @@ export function splitAmongPayers(sh: Record<string, number>, pc: Record<string, 
   }
   return rows;
 }
+
+/* ---------- Per-person statement ---------- */
+export interface StatementLine { e: Expense; paid: number; share: number } // cents in T.view
+export interface Statement {
+  person: string;
+  lines: StatementLine[];
+  sent: Payment[]; received: Payment[]; // confirmed payments
+  waiting: Payment[]; // not confirmed yet (not counted)
+  totals: { paid: number; share: number; sent: number; received: number; balance: number };
+  pays: Transfer[]; gets: Transfer[];
+}
+/** Everything one person paid, owes and sent, adding up to their balance (balance > 0 = others owe them). */
+export function statementOf(T: Trip, person: string): Statement {
+  const lines: StatementLine[] = [];
+  for (const e of [...T.expenses].sort((a, b) => (a.at || 0) - (b.at || 0))) {
+    const paidC = payerCents(T, e)[person] || 0;
+    const share = expShares(T, e)[person] || 0;
+    if (paidC || share) lines.push({ e, paid: paidC, share });
+  }
+  const mine = T.payments.filter(p => p.from === person || p.to === person);
+  const sent = mine.filter(p => !p.pending && p.from === person), received = mine.filter(p => !p.pending && p.to === person);
+  const c = (p: Payment) => Math.round(conv(T, p.amt, p.cur, T.view) * 100);
+  const { b } = balances(T);
+  const tr = settle(T);
+  return {
+    person, lines, sent, received, waiting: mine.filter(p => p.pending),
+    totals: {
+      paid: lines.reduce((s, l) => s + l.paid, 0), share: lines.reduce((s, l) => s + l.share, 0),
+      sent: sent.reduce((s, p) => s + c(p), 0), received: received.reduce((s, p) => s + c(p), 0), balance: b[person] ?? 0,
+    },
+    pays: tr.filter(x => x[0] === person), gets: tr.filter(x => x[1] === person),
+  };
+}

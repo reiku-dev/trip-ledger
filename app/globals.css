@@ -610,6 +610,8 @@ label.btn.is-busy { opacity: .6; }
 .report td small { display: block; color: #6b746f; font-size: var(--fs-xs); }
 .report .n { text-align: right; font-family: var(--f-num); white-space: nowrap; }
 .report .nw { white-space: nowrap; }
+.report tr.r-total td { border-top: 2px solid #1b1f1d; border-bottom: 0; }
+.report td a { color: inherit; }
 .report .pos { color: #1e5b44; } .report .neg { color: #b4452f; }
 .r-day ul { margin: 2px 0 4px; padding-left: 18px; }
 .r-note { white-space: pre-wrap; border-left: 3px solid #e9a23b; padding-left: 10px; color: #333; }
