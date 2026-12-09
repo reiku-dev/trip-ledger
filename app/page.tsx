@@ -213,6 +213,7 @@ export default function HomePage() {
         <div className="stat"><span className="k">Spent in {year}</span><span className="v sm">{peso(spentThisYear).replace(/\.\d\d$/, '')}</span><small>{peso(spentAll).replace(/\.\d\d$/, '')} all time</small></div>
       </div>
 
+      <Link href="/calendar" className="cal-entry">📅 <b>Calendar</b><span>See all your trips by month</span><span aria-hidden="true">›</span></Link>
       <ComingUp list={list} />
       <MonthChart trips={list} year={year} />
       <RecentExpenses list={list} />
