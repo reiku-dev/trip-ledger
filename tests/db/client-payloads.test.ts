@@ -57,3 +57,25 @@ describe('app payloads vs 0011 checks', () => {
     }
   });
 });
+
+describe('stays (0013)', () => {
+  it('before 0013 a trip without stays still saves; after it, stays save and merge', async () => {
+    const s = await Sim.create('0012');
+    await s.admin(`insert into auth.users values ($1)`, [REY]);
+    const T = full();
+    expect(await s.tryAs({ uid: REY }, `insert into trips (id, user_id, data) values ('tx', $1, $2)`, [REY, JSON.stringify(tripMeta(T))])).toBe('');
+    const withStay = normalize({ ...T, stays: [{ id: 's1', name: 'Hotel Gracery', checkIn: '2026-12-20', checkOut: '2026-12-24', ref: 'ABC123' }] } as never);
+    const p = makePatch(tripMeta(T) as never, tripMeta(withStay) as never)!;
+    expect(await s.tryAs({ uid: REY }, `select patch_trip('tx', $1)`, [JSON.stringify(p)])).toMatch(/stays can't be saved/);
+    await s.migrate('0013_stays.sql'); await s.migrate('0013_stays.sql');
+    expect(await s.tryAs({ uid: REY }, `select patch_trip('tx', $1)`, [JSON.stringify(p)])).toBe('');
+    const two = normalize({ ...withStay, stays: [...withStay.stays, { id: 's2', name: 'Airbnb Osaka', checkIn: '2026-12-24', checkOut: '2026-12-28' }] } as never);
+    const p2 = makePatch(tripMeta(withStay) as never, tripMeta(two) as never)!;
+    expect(p2.lists.stays.upd.map(x => x.id)).toEqual(['s2']);
+    expect(await s.tryAs({ uid: REY }, `select patch_trip('tx', $1)`, [JSON.stringify(p2)])).toBe('');
+    const gone = makePatch(tripMeta(two) as never, tripMeta(T) as never)!; // every stay deleted
+    expect(gone.lists.stays.del.sort()).toEqual(['s1', 's2']);
+    await s.as({ uid: REY }, `select patch_trip('tx', $1)`, [JSON.stringify(gone)]);
+    expect((await s.admin<{ n: number }>(`select jsonb_array_length(data->'stays') n from trips where id='tx'`))[0].n).toBe(0);
+  }, 60000);
+});
