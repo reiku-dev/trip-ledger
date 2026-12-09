@@ -238,9 +238,11 @@ function StaysCard({ T, update, days }: { T: Trip; update: Update; days: string[
       {T.stays.length ? (
         <div className="list">
           {T.stays.map(s => (
-            <button type="button" className="item" key={s.id} onClick={() => setEdit(s)} style={{ textAlign: 'left' }}>
+            <button type="button" className="item" key={s.id} onClick={() => setEdit(s)}
+              style={{ textAlign: 'left', width: '100%', background: 'none', border: 0, font: 'inherit', color: 'inherit', cursor: 'pointer' }}>
               <span className="lead" aria-hidden="true">🏨</span>
-              <span className="t">{s.name}<small>{[range(s), nights(s) ? `${nights(s)} night${nights(s) === 1 ? '' : 's'}` : '', s.ref && `Ref ${s.ref}`].filter(Boolean).join(' · ')}</small></span>
+              <span className="t">{s.name}</span>
+              <span className="s">{[range(s), nights(s) ? `${nights(s)} night${nights(s) === 1 ? '' : 's'}` : '', s.ref && `Ref ${s.ref}`].filter(Boolean).join(' · ')}</span>
               {s.exp && T.expenses.find(e => e.id === s.exp) && <span className="v">{money(T, T.expenses.find(e => e.id === s.exp)!.amt, T.expenses.find(e => e.id === s.exp)!.cur)}</span>}
             </button>
           ))}
