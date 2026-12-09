@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { amount, pushConfig, sendReport, sendTo } from '@/lib/push-server';
 import { money, normalize, settle } from '@/lib/ledger';
 import { fetchAll } from '@/lib/paginate';
-import { allowPush, MAX_BODY, parseBody } from '@/lib/push-limit';
+import { allowPush, MAX_BODY, parseBody, readBody } from '@/lib/push-limit';
 
 // Called by the app right after something happens on a trip. The message is built here from
 // what's saved in the database, so a phone can only trigger true notifications for its own trips.
@@ -20,8 +20,10 @@ export async function POST(req: Request) {
   const { data: u } = await admin.auth.getUser(token);
   const me = u.user?.id;
   if (!me) return no(401);
-  if (Number(req.headers.get('content-length') || 0) > MAX_BODY) return no(413);
-  const b = parseBody(await req.text().catch(() => ''));
+  const raw = await readBody(req, MAX_BODY);
+  if (raw === 'too_big') return no(413);
+  if (raw === 'bad') return no(400);
+  const b = parseBody(raw);
   if (!b) return no(400);
   if (b.event === 'test') {
     const v = await allowPush(admin, { userId: me, tripId: null, event: 'test', key: '' });

@@ -63,7 +63,7 @@ describe('renames and fund changes go through one server call', () => {
     const t = structuredClone(base()); rename(t);
     st.save(t, { server: { fn: 'rename_member', args: { old_name: 'Kim', new_name: 'Kimmy' } } });
     await st.flushNow();
-    expect(writes(calls)).toEqual(['rpc:patch_trip', 'rpc:rename_member']);
+    expect(writes(calls)).toEqual(['rpc:rename_member', 'rpc:patch_trip']); // the rename first (0015 roster guard)
     expect(calls.find(c => c.fn === 'rename_member')!.args[0]).toEqual({ t: 't1', old_name: 'Kim', new_name: 'Kimmy' });
     expect(st.getSnapshot().trips.t1?.expenses[0].paid ?? 'Kimmy').toBe('Kimmy');
   });
@@ -72,7 +72,7 @@ describe('renames and fund changes go through one server call', () => {
     const t = structuredClone(base()); rename(t);
     st.save(t, { server: { fn: 'rename_member', args: { old_name: 'Kim', new_name: 'Kimmy' } } });
     await st.flushNow();
-    expect(writes(calls)).toEqual(['rpc:patch_trip', 'rpc:rename_member', 'trip_items.upsert', 'trip_items.upsert']);
+    expect(writes(calls)).toEqual(['rpc:rename_member', 'trip_items.upsert', 'trip_items.upsert', 'rpc:patch_trip']);
   });
   it('new items in the same save are still added normally', async () => {
     const { st, calls } = storeWith();

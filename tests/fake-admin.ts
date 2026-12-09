@@ -2,7 +2,8 @@
 type Row = Record<string, unknown>;
 type Err = { code?: string; message: string } | null;
 
-export function fakeAdmin(tables: Record<string, Row[]>, opts: { users?: Record<string, string>; missing?: string[]; maxRows?: number } = {}) {
+export function fakeAdmin(tables: Record<string, Row[]>, opts: { users?: Record<string, string>; missing?: string[]; maxRows?: number;
+  rpc?: (fn: string, args: Record<string, unknown>, tables: Record<string, Row[]>) => Promise<{ data: unknown; error: Err }> | { data: unknown; error: Err } } = {}) {
   const getPath = (r: Row, col: string) => col.split(/->>?/).reduce<unknown>((v, k) => (v && typeof v === 'object' ? (v as Row)[k] : undefined), r);
   const from = (table: string) => {
     const filters: ((r: Row) => boolean)[] = [];
@@ -38,6 +39,8 @@ export function fakeAdmin(tables: Record<string, Row[]>, opts: { users?: Record<
   };
   return {
     from,
+    rpc: async (fn: string, args: Record<string, unknown>) =>
+      opts.rpc ? await opts.rpc(fn, args, tables) : { data: null, error: { code: 'PGRST202', message: `Could not find the function public.${fn}` } },
     auth: { getUser: async (t: string) => ({ data: { user: opts.users?.[t] ? { id: opts.users[t] } : null }, error: null }) },
   };
 }

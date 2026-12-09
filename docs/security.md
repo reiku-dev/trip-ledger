@@ -12,7 +12,9 @@ Who can do what, where it's enforced, and how to deploy changes safely. Enforcem
 | Change own name / display name / payment details on a trip | That account | column grants + `guard_trip_member` (0011) |
 | Take a name another account on the trip uses | Nobody | `guard_trip_member` (0011) |
 | Move a membership to another trip, change role | Nobody | column grants (0011) |
-| Remove people, change/stop the invite link | Trip owner | `guard_trip_update` (0009, 0011) |
+| Remove or replace people on the roster (`data.members`) | Trip owner. Others can only add names; every existing name must stay, as many times as it appeared | `guard_trip_update` + `roster_lost` (0015) |
+| Rename a person (roster, fund, flights, who's there, saved places, items) | Anyone on the trip for a name without an account; otherwise only that account | `rename_member` (0011, trip details from 0015) |
+| Change/stop the invite link | Trip owner | `guard_trip_update` (0009, 0011) |
 | Delete the trip | Trip owner | RLS (0003) |
 | See someone's payment details (bank/e-wallet, QR) | Only people who owe them (settle-up or installments) | column grants + `/api/pay` (0012) |
 | Change or turn off the common fund | Anyone on the trip, or only the owner if they turned on "Only I can change the fund" | `guard_trip_update`, `sync_fund_items` (0012) |
@@ -39,7 +41,11 @@ Trip details (`trips.data`) accept only the fields the app uses, with type and s
 - `/api/keepalive` (Vercel Cron, daily): **requires** `CRON_SECRET`. Missing → 500, wrong → 401; nothing runs before the check.
 - `/api/push`: requires a valid Supabase session and trip membership. Only known events; "X added" only from whoever
   added it; "says they paid you" only from the payer. Rate-limited with `push_events` (30 per account per 10 minutes,
-  each notification once per window; reminders once per 12 hours).
+  each notification once per window; reminders once per 12 hours). From 0015 the check and the log happen in one call,
+  `push_allow`, under a per-account advisory lock, so parallel requests can't slip past; only the service role can call
+  it. Any database error, including 0015 not being run, refuses the notification (fail closed).
+- Request bodies (`/api/push` 2 KB, `/api/pay` 8 KB) are read as a stream and cut off at the limit, whatever
+  Content-Length says; bodies that aren't UTF-8 get 400. The other API routes are GET only and read no body.
 - The service-role key is used only in `lib/push-server.ts` and `lib/cleanup-server.ts` (server code).
 
 ## Photos (`trip-media` bucket)
@@ -71,6 +77,15 @@ Rollback: the app code can be reverted on its own. 0011 only adds checks; to und
 
 Merge first, let Vercel deploy, then run `0012_trust_features.sql`. The app works before and after it. People with the
 app open while 0012 runs should reload once (older app versions try to read payment details directly).
+
+## Deploying 0015
+
+Run `0015_security_followup.sql` (or its two parts in `supabase/paste/`) **before** deploying the app code that uses
+it: the new `/api/push` refuses notifications until `push_allow` exists. The rest works in either order: older app
+versions that send the renamed roster before calling `rename_member` get "only the trip owner can remove or replace
+people" for that one change, and the rename still completes through `rename_member`.
+
+Check what's in with `supabase/paste/0000_check.sql`.
 
 ## Tests
 

@@ -1,6 +1,45 @@
--- Which security and feature updates are already in this database? true = done, false = run it.
-select
-exists (select 1 from pg_proc where proname = 'rename_member') as "0011 done",
-exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'trips' and column_name = 'invite_expires_at') as "0012 done",
-coalesce((select prosrc like '%''stays''%' from pg_proc where proname = 'patch_trip' limit 1), false) as "0013 done",
-coalesce((select prosrc like '%''saved''%' from pg_proc where proname = 'patch_trip' limit 1), false) as "0014 done";
+-- Which database updates are fully in? One row per update: done = true, or the list of what's missing.
+-- Each update is checked by what every one of its parts creates, in a way that stays true after the later updates.
+with fn(name) as (select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'),
+src(name, body) as (select p.proname::text, p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'),
+trg(name) as (select tgname::text from pg_trigger where not tgisinternal),
+m(mig, marker, ok) as (values
+  ('0011', 'from_app()', exists (select 1 from fn where name = 'from_app')),
+  ('0011', 'trip_members: trip_id/role locked', not has_column_privilege('authenticated', 'public.trip_members', 'trip_id', 'UPDATE')),
+  ('0011', 'guard_trip_member trigger', exists (select 1 from trg where name = 'guard_trip_member')),
+  ('0011', 'item edit rules', exists (select 1 from pg_policies where tablename = 'trip_items' and policyname = 'Members edit items' and qual like '%can_edit_item%')),
+  ('0011', 'guard_trip_item trigger', exists (select 1 from trg where name = 'guard_trip_item')),
+  ('0011', 'rename_member()', exists (select 1 from fn where name = 'rename_member')),
+  ('0011', 'sync_fund_items()', exists (select 1 from fn where name = 'sync_fund_items')),
+  ('0011', 'trip_data_problem()', exists (select 1 from fn where name = 'trip_data_problem')),
+  ('0011', 'guard_trip_insert trigger', exists (select 1 from trg where name = 'guard_trip_insert')),
+  ('0011', 'patch_trip checks', exists (select 1 from src where name = 'patch_trip' and body like '%bad patch%')),
+  ('0011', 'photo delete rule', exists (select 1 from pg_policies where tablename = 'objects' and policyname = 'Trip members delete trip files' and qual like '%owner_id%')),
+  ('0011', 'scrub_text()', exists (select 1 from fn where name = 'scrub_text')),
+  ('0011', 'guard_app_error trigger', exists (select 1 from trg where name = 'guard_app_error')),
+  ('0011', 'push_events table', to_regclass('public.push_events') is not null),
+  ('0011', 'reminder indexes', to_regclass('public.trips_data_gin_idx') is not null),
+  ('0012', 'invite_expires_at column', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'trips' and column_name = 'invite_expires_at')),
+  ('0012', 'join_attempts table', to_regclass('public.join_attempts') is not null),
+  ('0012', 'invite attempt limit', exists (select 1 from src where name = 'trip_preview' and body like '%join_attempts%')),
+  ('0012', 'fund_owner_only()', exists (select 1 from fn where name = 'fund_owner_only')),
+  ('0012', 'fund owner-only rule', exists (select 1 from src where name = 'guard_trip_update' and body like '%fundOwnerOnly%')),
+  ('0012', 'payment confirmation rule', exists (select 1 from src where name = 'guard_trip_item' and body like '%needs to confirm%')),
+  ('0012', 'payment details hidden', not has_column_privilege('authenticated', 'public.trip_members', 'pay', 'SELECT')),
+  ('0012', 'my_pay_rows()', exists (select 1 from fn where name = 'my_pay_rows')),
+  ('0012', 'own QR files rule', exists (select 1 from pg_policies where tablename = 'objects' and policyname = 'Read your own files')),
+  ('0012', 'item_history table', to_regclass('public.item_history') is not null),
+  ('0012', 'history triggers', exists (select 1 from trg where name = 'record_item_history') and exists (select 1 from trg where name = 'forget_trip_history')),
+  ('0013', 'stays allowed', exists (select 1 from src where name = 'trip_data_problem' and body like '%''stays''%')),
+  ('0013', 'stays merged', exists (select 1 from src where name = 'patch_trip' and body like '%''stays''%')),
+  ('0014', 'notes and category budgets allowed', exists (select 1 from src where name = 'trip_data_problem' and body like '%catBudgets%')),
+  ('0014', 'saved places merged', exists (select 1 from src where name = 'patch_trip' and body like '%''saved''%')),
+  ('0015', 'roster_lost()', exists (select 1 from fn where name = 'roster_lost')),
+  ('0015', 'rename_in_trip()', exists (select 1 from fn where name = 'rename_in_trip')),
+  ('0015', 'rename renames the roster', exists (select 1 from src where name = 'rename_member' and body like '%rename_in_trip%')),
+  ('0015', 'roster guard', exists (select 1 from src where name = 'guard_trip_update' and body like '%roster_lost%')),
+  ('0015', 'push_allow() server-only', exists (select 1 from fn where name = 'push_allow')
+     and not has_function_privilege('authenticated', 'public.push_allow(uuid, text, text, text, integer, integer, integer, integer)', 'EXECUTE'))
+)
+select mig as "update", bool_and(ok) as done, coalesce(string_agg(marker, ', ') filter (where not ok), '') as missing
+from m group by mig order by mig;

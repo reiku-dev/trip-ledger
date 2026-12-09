@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { pushConfig } from '@/lib/push-server';
 import { fetchAll } from '@/lib/paginate';
 import { payeesOf } from '@/lib/pay-server';
+import { readBody } from '@/lib/push-limit';
 import { normalize, type PayInfo } from '@/lib/ledger';
 
 // Payment details (bank / e-wallet, QR) of the people you owe, for each of your trips.
@@ -20,8 +21,9 @@ export async function POST(req: Request) {
   const { data: u } = await admin.auth.getUser(token);
   const me = u.user?.id;
   if (!me) return no(401);
-  const raw = await req.text().catch(() => '');
-  if (raw.length > 8192) return no(413);
+  const raw = await readBody(req, 8192);
+  if (raw === 'too_big') return no(413);
+  if (raw === 'bad') return no(400);
   let ids: string[];
   try { ids = (JSON.parse(raw) as { tripIds?: unknown }).tripIds as string[]; } catch { return no(400); }
   if (!Array.isArray(ids) || ids.length > 100 || ids.some(x => typeof x !== 'string' || !x || x.length > 64)) return no(400);

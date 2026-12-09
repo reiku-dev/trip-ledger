@@ -48,6 +48,9 @@ describe('/api/pay', () => {
     expect((await call(null, { tripIds: ['t1'] })).status).toBe(401);
     expect((await call('tok-ronna', { tripIds: 't1' })).status).toBe(400);
     expect((await call('tok-ronna', { tripIds: Array.from({ length: 101 }, (_, i) => `t${i}`) })).status).toBe(400);
+    const { POST } = await import('../app/api/pay/route');
+    const big = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new TextEncoder().encode('{"tripIds":["' + 'x'.repeat(9000) + '"]}')); c.close(); } });
+    expect((await POST(new Request('https://app.test/api/pay', { method: 'POST', headers: { authorization: 'Bearer tok-ronna' }, body: big, duplex: 'half' } as RequestInit))).status).toBe(413);
   });
 });
 
