@@ -4,6 +4,7 @@ import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from '@/lib/supabase/c
 import { pushConfig, sendTo } from '@/lib/push-server';
 import { instRows, money, normalize, settle } from '@/lib/ledger';
 import { cleanupPhotos } from '@/lib/cleanup-server';
+import { checkCronAuth } from '@/lib/cron-auth';
 
 type TripData = { name?: string; countryCode?: string; members?: string[]; flights?: Fl[] };
 type Fl = { airline?: string; number?: string; from?: string; to?: string; date?: string; dep?: string; terminal?: string; who?: string[] };
@@ -106,10 +107,9 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (secret && request.headers.get('authorization') !== `Bearer ${secret}`) {
-    return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
-  }
+  // Fail closed: nothing below runs unless the request carries the cron secret.
+  const auth = checkCronAuth(request.headers.get('authorization'), process.env.CRON_SECRET);
+  if (!auth.ok) return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
   if (!supabaseConfigured) return NextResponse.json({ ok: false, error: 'Supabase is not configured' }, { status: 500 });
 
   const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
