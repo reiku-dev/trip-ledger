@@ -122,3 +122,16 @@ describe('refusal messages', () => {
     expect(refusalNotice({ message: 'invalid: this trip is too big to save' })).toBe('Couldn’t save: This trip is too big to save.');
   });
 });
+
+describe('loading', () => {
+  it('loads every item, even past the server\'s 1000-row pages', async () => {
+    const { fakeAdmin } = await import('./fake-admin');
+    const items = Array.from({ length: 2500 }, (_, i) => ({ trip_id: 't1', id: `e${String(i).padStart(4, '0')}`, kind: 'expense',
+      data: { id: `e${i}`, desc: 'x', amt: 1, cur: 'PHP', paid: 'Rey', split: ['Rey'], at: i } }));
+    const sb = { ...fakeAdmin({ trips: [{ id: 't1', data: { name: 'Big', members: ['Rey'] }, user_id: UID, invite_code: null }], trip_items: items,
+      trip_members: [{ trip_id: 't1', user_id: UID, member_name: 'Rey', role: 'owner' }] }, { maxRows: 1000 }), channel: () => ({ on() { return this; }, subscribe() { return this; } }) };
+    const st = new TripStore(sb as never, UID, 'Rey');
+    await st.refresh();
+    expect(st.getSnapshot().trips.t1.expenses).toHaveLength(2500);
+  });
+});

@@ -50,6 +50,19 @@ const isNetworkError = (e: { message?: string }) =>
   (typeof navigator !== 'undefined' && navigator.onLine === false) || /fetch|network|load failed|timed? ?out/i.test(e.message || '');
 const missingTable = (e: { code?: string; message?: string }) =>
   e.code === '42P01' || e.code === 'PGRST205' || /does not exist|could not find the table/i.test(e.message || '');
+/** Every row of a query, page by page; stops at the first empty page. */
+async function pageAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }>, size = 1000) {
+  const data: T[] = [];
+  for (let from = 0; from < 500_000;) {
+    const r = await page(from, from + size - 1);
+    if (r.error) return { data: null, error: r.error };
+    const rows = (r.data as T[] | null) ?? [];
+    if (!rows.length) break;
+    data.push(...rows);
+    from += rows.length;
+  }
+  return { data, error: null };
+}
 const newOpId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const opKey = (o: Op) =>
@@ -194,16 +207,18 @@ export class TripStore {
 
   /* ----- reads ----- */
   async refresh() {
-    const trips = await this.sb.from('trips').select('id, data, user_id, invite_code');
+    // Page through everything: the server sends at most 1000 rows per request and doesn't say when it cut a list short.
+    const trips = await pageAll<{ id: string; data: unknown; user_id: string; invite_code: string | null }>((a, z) => this.sb.from('trips').select('id, data, user_id, invite_code').order('id').range(a, z));
     if (trips.error) return this.readFailed(trips.error);
+    type Mem = { trip_id: string; user_id: string; member_name: string | null; display_name: string | null; role: string; pay?: PayInfo | null };
     const [items, mems0] = await Promise.all([
-      this.sb.from('trip_items').select('trip_id, id, kind, data'),
-      this.sb.from('trip_members').select('trip_id, user_id, member_name, display_name, role, pay'),
+      pageAll<{ trip_id: string; id: string; kind: string; data: unknown }>((a, z) => this.sb.from('trip_items').select('trip_id, id, kind, data').order('trip_id').order('id').range(a, z)),
+      pageAll<Mem>((a, z) => this.sb.from('trip_members').select('trip_id, user_id, member_name, display_name, role, pay').order('trip_id').order('user_id').range(a, z)),
     ]);
     // Before 0005_media.sql there is no `pay` column.
     let mems = mems0;
     if (mems0.error && /pay/.test(mems0.error.message || '')) {
-      mems = await this.sb.from('trip_members').select('trip_id, user_id, member_name, display_name, role') as typeof mems0;
+      mems = await pageAll<Mem>((a, z) => this.sb.from('trip_members').select('trip_id, user_id, member_name, display_name, role').order('trip_id').order('user_id').range(a, z));
       this.media = false;
     } else if (!mems0.error) this.media = true;
     const err = items.error || mems.error;
