@@ -362,7 +362,7 @@ function SavedPlacesCard({ T, update, days }: { T: Trip; update: Update; days: s
           {shown.map(x => (
             <div className="item" key={x.id}>
               <span className="lead" aria-hidden="true">{KINDS.find(k => k[0] === x.kind)?.[1]}</span>
-              <button type="button" className="t" style={{ background: 'none', border: 0, padding: 0, font: 'inherit', textAlign: 'left', color: 'inherit', cursor: 'pointer' }} onClick={() => setEdit(x)}>{x.name}</button>
+              <button type="button" className="t" style={{ background: 'none', border: 0, padding: 0, font: 'inherit', fontWeight: 600, textAlign: 'left', color: 'inherit', cursor: 'pointer' }} onClick={() => setEdit(x)}>{x.name}</button>
               <span className="s">{[x.note, x.by && `saved by ${x.by}`].filter(Boolean).join(' · ')}</span>
               <span className="v" style={{ display: 'flex', gap: 10 }}>
                 <a className="link" href={dirUrl(x.addr || x.name)} target="_blank" rel="noopener noreferrer">Directions</a>
