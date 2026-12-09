@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useApp, useFirstName, useRequireUser } from './providers';
-import { conv, myStats, peso, settle, toConfirm, todayYmd, tripCountries, tripDates, tripStatus, tripTotalPHP, tripYear, ymdToMs, type Trip } from '@/lib/ledger';
+import { conv, money, myStats, peso, settle, toConfirm, todayYmd, tripCountries, tripDates, tripStatus, tripTotalPHP, tripYear, ymdToMs, type Trip } from '@/lib/ledger';
 import { countryName, flag } from '@/lib/countries';
 import { abroadCount, countryVisits } from '@/lib/travel';
 import { passportState } from '@/lib/profile';
@@ -13,6 +13,7 @@ import { useSignedUrl } from '@/lib/media';
 import { airlineBy, flightCode } from '@/lib/flights';
 import { fmtTime, sortFlights } from '@/components/Flights';
 import { MonthChart } from '@/components/Trends';
+import { categoryOf } from '@/lib/categories';
 
 function TripCard({ T }: { T: Trip }) {
   const { sb } = useApp();
@@ -77,6 +78,52 @@ function Countdown({ list }: { list: Trip[] }) {
   );
 }
 
+/** Other trips coming up after the one in the countdown. */
+function ComingUp({ list }: { list: Trip[] }) {
+  const today = todayYmd();
+  const up = list.filter(T => T.startDate > today).sort((a, b) => a.startDate.localeCompare(b.startDate)).slice(1, 4);
+  if (!up.length) return null;
+  return (
+    <section className="card">
+      <h2>Also coming up</h2>
+      <div className="list">
+        {up.map(T => {
+          const days = Math.round((ymdToMs(T.startDate) - ymdToMs(today)) / 864e5);
+          return (
+            <Link key={T.id} href={`/trip?id=${encodeURIComponent(T.id)}`} className="item" style={{ textDecoration: 'none', color: 'inherit' }}>
+              <span className="lead" aria-hidden="true">{flag(T.countryCode)}</span>
+              <span className="t">{T.name}</span>
+              <span className="s">{shortDates(T)} · {T.members.length} {T.members.length === 1 ? 'person' : 'people'}</span>
+              <span className="v">{days < 31 ? `${days} days` : `${Math.round(days / 7)} weeks`}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** The latest expenses from all your trips. */
+function RecentExpenses({ list }: { list: Trip[] }) {
+  const rows = list.flatMap(T => T.expenses.map(e => ({ T, e }))).sort((a, b) => (b.e.at || 0) - (a.e.at || 0)).slice(0, 5);
+  if (!rows.length) return null;
+  return (
+    <section className="card">
+      <h2>Recent expenses</h2>
+      <div className="list">
+        {rows.map(({ T, e }) => (
+          <Link key={T.id + e.id} href={`/trip?id=${encodeURIComponent(T.id)}`} className="item" style={{ textDecoration: 'none', color: 'inherit' }}>
+            <span className="lead"><span className="dot" style={{ background: categoryOf(e.category).color }} /></span>
+            <span className="t">{e.desc}</span>
+            <span className="s">{T.name} · {e.paid ? `${e.paid} paid` : categoryOf(e.category).label}{e.at ? ` · ${new Date(e.at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}` : ''}</span>
+            <span className="v">{money(T, e.amt, e.cur)}</span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** What you owe and are owed across all your trips, in pesos. */
 function MoneySummary({ list }: { list: Trip[] }) {
   let owe = 0, owed = 0;
@@ -130,6 +177,8 @@ export default function HomePage() {
   });
   const year = new Date().getFullYear();
   const spentThisYear = list.filter(T => tripYear(T) === year).reduce((s, T) => s + tripTotalPHP(T), 0);
+  const spentAll = list.reduce((s, T) => s + tripTotalPHP(T), 0);
+  const upcoming = list.filter(T => T.startDate > todayYmd()).length;
   const visits = countryVisits(list, profile);
   const abroad = abroadCount(visits, profile.nationality);
   const pp = passportState(profile);
@@ -160,11 +209,13 @@ export default function HomePage() {
 
       <div className="stats">
         <Link href="/map" className="stat hl"><span className="k">Countries</span><span className="v">{abroad}</span><small>visited abroad</small></Link>
-        <div className="stat"><span className="k">Trips</span><span className="v">{list.length}</span><small>all time</small></div>
-        <div className="stat"><span className="k">Spent in {year}</span><span className="v sm">{peso(spentThisYear).replace(/\.\d\d$/, '')}</span><small>your trips</small></div>
+        <div className="stat"><span className="k">Trips</span><span className="v">{list.length}</span><small>{upcoming ? `${upcoming} upcoming` : 'all time'}</small></div>
+        <div className="stat"><span className="k">Spent in {year}</span><span className="v sm">{peso(spentThisYear).replace(/\.\d\d$/, '')}</span><small>{peso(spentAll).replace(/\.\d\d$/, '')} all time</small></div>
       </div>
 
+      <ComingUp list={list} />
       <MonthChart trips={list} year={year} />
+      <RecentExpenses list={list} />
 
       {list.some(T => tripYear(T) === year) && (
         <Link href="/wrapped" className="wrapped-banner"><span><b>Your {year} in travel</b><br /><span style={{ opacity: .8, fontSize: 'var(--fs-s)' }}>Trips, countries, days away, top buddy</span></span><span className="go">Open Insights</span></Link>
