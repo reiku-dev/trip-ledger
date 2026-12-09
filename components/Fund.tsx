@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { conv, needsConfirm, tripCurs, fundStats, isLocal, money, newId, symOf, type Trip } from '@/lib/ledger';
+import { canManageFund, conv, isOwnerOf, needsConfirm, tripCurs, fundStats, isLocal, money, newId, symOf, type Trip } from '@/lib/ledger';
+import { useApp } from '@/app/providers';
 import type { SaveOpts } from '@/lib/store';
 import { Sheet } from './ui';
 
@@ -87,6 +88,9 @@ function FundAddSheet({ T, who, update, onClose }: { T: Trip; who: string; updat
 
 /** Turn the fund on, change who holds it and how much each person puts in, or turn it off. */
 export function FundSetupSheet({ T, update, onClose }: { T: Trip; update: Update; onClose: () => void }) {
+  const { user } = useApp();
+  const owner = isOwnerOf(T, user?.id);
+  const locked = !!T.fund && !canManageFund(T, user?.id);
   const [holder, setHolder] = useState(T.fund?.holder ?? (T.members.includes(T.me) ? T.me : T.members[0] || ''));
   const [target, setTarget] = useState(T.fund?.target ? String(T.fund.target) : '');
   const [cur, setCur] = useState(T.fund?.cur ?? (isLocal(T) ? 'PHP' : 'PHP'));
@@ -109,6 +113,9 @@ export function FundSetupSheet({ T, update, onClose }: { T: Trip; update: Update
   }
   return (
     <Sheet title="Common fund" onClose={onClose}>
+      {locked ? (
+        <p className="note">Only the trip owner can change the common fund on this trip. {T.fund!.holder} holds the money.</p>
+      ) : (
       <form className="stack" onSubmit={save}>
         <p className="hint">Everyone chips in to one pool, one person holds it, and shared costs are paid from it. Settle up still works out who owes what, including returning any leftover.</p>
         <div className="field"><label className="label" htmlFor="fHolder">Who holds the money</label>
@@ -131,7 +138,14 @@ export function FundSetupSheet({ T, update, onClose }: { T: Trip; update: Update
           }}>Turn off common fund</button>
         )}
         {T.fund && used && <p className="hint">Turning it off keeps every amount. Money put in becomes a payment to {T.fund.holder}, and costs paid from the fund count as paid by {T.fund.holder}.</p>}
+        {owner && T.accounts.length > 1 && (
+          <label className="checkline">
+            <input type="checkbox" checked={!!T.fundOwnerOnly} onChange={e => { const on = e.target.checked; update(t => { t.fundOwnerOnly = on; }); }} />
+            {' '}Only I can change or turn off the fund
+          </label>
+        )}
       </form>
+      )}
     </Sheet>
   );
 }
