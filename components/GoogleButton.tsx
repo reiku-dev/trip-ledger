@@ -73,5 +73,6 @@ export default function GoogleButton({ onStart, onError, dark }: { onStart?: () 
     return () => { alive = false; };
   }, [sb, dark]);
 
-  return <div ref={ref} style={{ minHeight: 44, display: 'flex', justifyContent: 'center' }} />;
+  // Google's personalized button ("Continue as …") draws on a white square; clip it to the pill so no white box shows in dark mode.
+  return <div ref={ref} className="gbtn" style={{ minHeight: 44, display: 'flex', justifyContent: 'center' }} />;
 }

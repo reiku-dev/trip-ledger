@@ -217,6 +217,7 @@ export default function HomePage() {
         <Link href="/calendar" className="cal-entry">📅 <b>Calendar</b></Link>
         <Link href="/spending" className="cal-entry">📊 <b>Spending</b></Link>
         <Link href="/convert" className="cal-entry">💱 <b>Converter</b></Link>
+        <Link href="/guides" className="cal-entry">📖 <b>Guides</b></Link>
       </div>
       <ComingUp list={list} />
       <MonthChart trips={list} year={year} />

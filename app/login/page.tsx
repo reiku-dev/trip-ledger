@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useApp } from '../providers';
 import { supabaseConfigured } from '@/lib/supabase/client';
 import GoogleButton, { GOOGLE_CLIENT_ID } from '@/components/GoogleButton';
+import { LoginSky } from '@/components/LoginSky';
 
 function authMessage(e: { message?: string; code?: string } | null) {
   const m = (e?.message || '').toLowerCase();
@@ -90,14 +91,19 @@ export default function LoginPage() {
 
   return (
     <>
-      <header className="brand">
-        <div className="logo" aria-hidden="true" />
-        <div>
-          <h1>Trip Ledger</h1>
-          <p className="sub">Split trip expenses with friends and keep every trip in one place.</p>
-        </div>
+      <LoginSky />
+      <header className="login-hero">
+        <img src="/icons/icon.svg" alt="" width={56} height={56} className="login-logo" />
+        <h1>Trip Ledger</h1>
+        <p className="sub">Split trip expenses with friends and keep every trip in one place.</p>
+        <ul className="login-perks">
+          <li>✈️ Who paid, who owes</li>
+          <li>👛 Common fund</li>
+          <li>📶 Works offline</li>
+        </ul>
       </header>
       <section className="authbox card">
+        <h2 className="login-title">{mode === 'in' ? 'Welcome back' : 'Create your account'}</h2>
         {!supabaseConfigured ? (
           <p className="note">
             Sign-in isn&apos;t connected yet. Add <code>NEXT_PUBLIC_SUPABASE_URL</code> and <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to your
@@ -139,7 +145,7 @@ export default function LoginPage() {
         )}
         <p className="err" role="alert">{err}</p>
       </section>
-      <p className="hint" style={{ margin: 0 }}>
+      <p className="hint login-links">
         <a href="/guides">Guides</a> · <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a>
       </p>
     </>
