@@ -31,6 +31,7 @@ import { TravelDocsCard } from './TravelDocs';
 import { InstallmentFields, InstallmentsCard, InstNote, type PayReq } from './Installments';
 import type { SaveOpts } from '@/lib/store';
 import { Donut } from './Charts';
+import { DailyOverview } from './DailyOverview';
 
 const SYNC_TEXT: Record<string, string> = { idle: '', saving: 'Saving…', saved: 'Saved', offline: 'Offline · will sync', error: 'Not saved' };
 type Tab = 'overview' | 'days' | 'expenses' | 'settle' | 'me';
@@ -120,6 +121,7 @@ export default function TripLedger({ trip }: { trip: Trip }) {
       {tab === 'overview' && (
         <div className="ov-grid">
           <AttentionCard T={T} update={update} onPay={setPaying} onSettle={() => { setTab('settle'); window.scrollTo({ top: 0 }); }} />
+          <DailyOverview T={T} onOpen={id => { setEditId(id); setSheet('expense'); }} />
           <TravelDocsCard T={T} />
           <FlightsCard T={T} update={update} quiet={isLocal(T)} />
           <BudgetCard T={T} onEdit={() => setSheet('budget')} />
@@ -190,7 +192,7 @@ function Overview({ T }: { T: Trip }) {
       </section>
 
       <section className="card">
-        <h2>Balances</h2>
+        <h2>Split with</h2>
         <ul className="bal-list">
           {T.members.map(m => {
             const v = b[m] / 100;
@@ -235,7 +237,7 @@ function Converter({ T }: { T: Trip }) {
         <span className="muted">=</span><span className="cur">₱</span>
         <input type="number" inputMode="decimal" aria-label="Amount in pesos" value={p} onChange={e => { setP(e.target.value); const v = parseFloat(e.target.value); setF(v >= 0 ? r(v / rate) : ''); }} />
       </div>
-      <p className="credit">Uses the trip&apos;s rate. <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a></p>
+      <p className="credit">Uses the trip&apos;s rate. <Link href="/convert">More currencies and rate chart</Link> · <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a></p>
     </section>
   );
 }
@@ -526,7 +528,7 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
             </div>
           </div>
         )}
-        <div className="amtrow">
+        <div className="amtrow big">
           {!L && (
             <div className="seg inline" role="radiogroup" aria-label="Currency">
               {[...tripCurs(T).filter(c => c !== 'PHP'), 'PHP'].map(c => (
@@ -546,10 +548,10 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
         </div>
         <div className="field">
           <span className="label">Category</span>
-          <div className="chips">
+          <div className="catgrid" role="radiogroup" aria-label="Category">
             {CATEGORIES.map(c => (
-              <button key={c.id} type="button" className="pick" aria-pressed={cat === c.id} onClick={() => { setCat(c.id); setCatTouched(true); }}>
-                <span className="dot" style={{ background: c.color }} />{c.label}</button>
+              <button key={c.id} type="button" role="radio" aria-checked={cat === c.id} onClick={() => { setCat(c.id); setCatTouched(true); }}>
+                <CatIcon id={c.id} color={c.color} /><span>{c.label}</span></button>
             ))}
           </div>
         </div>
@@ -568,10 +570,20 @@ function ExpenseSheet({ T, editId, update, onClose, toast }: { T: Trip; editId: 
             </select>
           </div>
           <div className="field" style={{ flex: '1 1 45%' }}>
-            <label className="label" htmlFor="eDay">Date</label>
+            <label className="label" htmlFor="eDay">{dayList.length > 1 ? 'Other date' : 'Date'}</label>
             <input id="eDay" type="date" value={day} onChange={e => { const d = e.target.value; setDay(d); if (!splitTouched && d) setSp(v => ({ ...v, split: presentOn(T, d) })); }} />
           </div>
         </div>
+        {dayList.length > 1 && dayList.length <= 31 && (
+          <div className="daystrip" role="radiogroup" aria-label="Day of the trip">
+            {dayList.map(d => (
+              <button key={d} type="button" role="radio" aria-checked={day === d} aria-pressed={day === d} className={d === todayYmd() ? 'today' : ''}
+                onClick={() => { setDay(d); if (!splitTouched) setSp(v => ({ ...v, split: presentOn(T, d) })); }}>
+                <small>{new Date(d + 'T12:00:00').toLocaleDateString('en-PH', { weekday: 'short' }).toUpperCase()}</small><b>{+d.slice(8)}</b>
+              </button>
+            ))}
+          </div>
+        )}
         {fromFund && T.fund && <p className="hint" style={{ marginTop: -6 }}>Paid from the common fund that {T.fund.holder} holds.</p>}
         {many && !fromFund && <ManyPayers T={T} value={many} onChange={setMany} amt={a > 0 ? a : 0} cur={L ? 'PHP' : cur} />}
         <AwayNote T={T} day={day} split={split} />
