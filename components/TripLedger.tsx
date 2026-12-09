@@ -80,6 +80,9 @@ export default function TripLedger({ trip }: { trip: Trip }) {
         <span className="sync" aria-live="polite">{SYNC_TEXT[snap.sync]}</span>
         <span className="topbar-acts">
           {(T.log.length > 0 || T.comments.length > 0 || T.accounts.length > 1) && <ActivityButton T={T} onOpen={() => setSheet('activity')} />}
+          <Link className="icon-btn" href={`/report?id=${encodeURIComponent(T.id)}`} aria-label="Report, statements and Excel" title="Report">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h4" /></svg>
+          </Link>
           <button className="icon-btn" type="button" aria-label="Trip settings" onClick={() => setSheet('settings')}><Icon.gear /></button>
         </span>
       </header>
@@ -303,7 +306,7 @@ function Settle({ T, update, onRecord, onPay }: { T: Trip; update: (fn: (t: Trip
     <>
       {pend.length > 0 && <ConfirmCard T={T} list={pend} update={update} />}
       <section className="card">
-        <div className="between"><h2>Who pays whom</h2></div>
+        <div className="between"><h2>Who pays whom</h2><Link className="link" href={`/report?id=${encodeURIComponent(T.id)}${me ? `&person=${encodeURIComponent(me)}` : ''}`}>My statement</Link></div>
         <p className="hint">Each person pays only the people they owe.{!isLocal(T) && ` Shown in ${curName(T, V)}.`}</p>
         {t.length ? (
           <div className="stack" style={{ gap: 12 }}>
