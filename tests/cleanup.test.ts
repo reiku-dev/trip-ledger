@@ -23,9 +23,11 @@ function fake(files: Record<string, string>, db: { trips: Record<string, unknown
     }),
   };
   const table = (name: string) => {
-    const q: { eq?: [string, string] } = {};
+    const q: { eq?: [string, string]; range?: [number, number] } = {};
     const api = {
       select: () => api,
+      order: () => api,
+      range: (a: number, z: number) => { q.range = [a, z]; return api; },
       eq: (k: string, v: string) => { q.eq = [k, v]; return api; },
       in: () => api,
       maybeSingle: async () => {
@@ -33,7 +35,7 @@ function fake(files: Record<string, string>, db: { trips: Record<string, unknown
         if (name === 'trips') return { data: id in db.trips ? { data: db.trips[id] } : null, error: null };
         return { data: id in db.profiles ? { data: db.profiles[id] } : null, error: null };
       },
-      then: (r: (v: unknown) => void) => r({ data: db.items.filter(i => i.trip_id === q.eq![1]), error: null }),
+      then: (r: (v: unknown) => void) => r({ data: db.items.filter(i => i.trip_id === q.eq![1]).slice(...(q.range ? [q.range[0], Math.min(q.range[1] + 1, q.range[0] + 1000)] : [0, 1000])), error: null }), // the server sends 1000 rows at most
     };
     return api;
   };
@@ -75,5 +77,13 @@ describe('photo cleanup', () => {
       'users/u1/gcash-old.jpg', 'users/u2/gcash-a.jpg',
     ]);
     expect(n).toBe(6);
+  });
+
+  it('keeps photos of trips with more than 1000 items (the server sends 1000 rows at a time)', async () => {
+    const items = Array.from({ length: 1500 }, (_, i) => ({ trip_id: 't1', kind: 'expense', data: { receipt: `trips/t1/receipts/e${i}.jpg` } }));
+    const { admin, removed } = fake({ 'trips/t1/receipts/e1400.jpg': at(5 * DAY), 'trips/t1/receipts/unused.jpg': at(5 * DAY) },
+      { trips: { t1: {} }, items, profiles: {}, users: [] });
+    await cleanupPhotos(admin, NOW);
+    expect(removed).toEqual(['trips/t1/receipts/unused.jpg']);
   });
 });

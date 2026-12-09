@@ -5,6 +5,14 @@ import { pushConfig, sendTo } from '@/lib/push-server';
 import { instRows, money, normalize, settle } from '@/lib/ledger';
 import { cleanupPhotos } from '@/lib/cleanup-server';
 import { checkCronAuth } from '@/lib/cron-auth';
+import { fetchAll } from '@/lib/paginate';
+import { prunePushEvents } from '@/lib/push-limit';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+type Admin = SupabaseClient;
+/** Every expense and payment of a trip (not just the first 1000). */
+const tripItems = (admin: Admin, tripId: string) =>
+  fetchAll<{ kind: string; data: unknown }>((a, z) => admin.from('trip_items').select('kind, data').eq('trip_id', tripId).in('kind', ['expense', 'payment']).order('id').range(a, z));
 
 type TripData = { name?: string; countryCode?: string; members?: string[]; flights?: Fl[] };
 type Fl = { airline?: string; number?: string; from?: string; to?: string; date?: string; dep?: string; terminal?: string; who?: string[] };
@@ -15,7 +23,7 @@ async function flightReminders() {
   const cfg = pushConfig();
   if (!cfg) return 0;
   const tomorrow = new Date(Date.now() + 8 * 36e5 + 864e5).toISOString().slice(0, 10); // Manila date + 1
-  const { data: trips } = await cfg.admin.from('trips').select('id, data').contains('data', { flights: [{ date: tomorrow }] }).limit(500);
+  const trips = await fetchAll<{ id: string; data: unknown }>((a, z) => cfg.admin.from('trips').select('id, data').contains('data', { flights: [{ date: tomorrow }] }).order('id').range(a, z));
   let n = 0;
   for (const t of trips ?? []) {
     const d = t.data as TripData;
@@ -40,11 +48,11 @@ async function settleReminders() {
   if (!cfg) return 0;
   const manila = (days: number) => new Date(Date.now() + 8 * 36e5 + days * 864e5).toISOString().slice(0, 10);
   const ends: Record<string, number> = { [manila(-3)]: 3, [manila(-10)]: 10, [manila(-24)]: 24 };
-  const { data: trips } = await cfg.admin.from('trips').select('id, data').in('data->>endDate', Object.keys(ends)).limit(500);
+  const trips = await fetchAll<{ id: string; data: unknown }>((a, z) => cfg.admin.from('trips').select('id, data').in('data->>endDate', Object.keys(ends)).order('id').range(a, z));
   let n = 0;
   for (const row of trips ?? []) {
-    const [{ data: items }, { data: ms }] = await Promise.all([
-      cfg.admin.from('trip_items').select('kind, data').eq('trip_id', row.id).in('kind', ['expense', 'payment']),
+    const [items, { data: ms }] = await Promise.all([
+      tripItems(cfg.admin, row.id),
       cfg.admin.from('trip_members').select('user_id, member_name').eq('trip_id', row.id),
     ]);
     const T = normalize({ ...(row.data as object), id: row.id, expenses: (items ?? []).filter(i => i.kind === 'expense').map(i => i.data), payments: (items ?? []).filter(i => i.kind === 'payment').map(i => i.data) });
@@ -70,12 +78,13 @@ async function installmentReminders() {
   if (!cfg) return 0;
   const manila = (days: number) => new Date(Date.now() + 8 * 36e5 + days * 864e5).toISOString().slice(0, 10);
   const today = manila(0), tomorrow = manila(1), late3 = manila(-3);
-  const { data: hits } = await cfg.admin.from('trip_items').select('trip_id').eq('kind', 'expense').not('data->inst', 'is', null).limit(2000);
+  // data->>inst, not data->inst: most expenses store "inst": null, which data->inst would count as set.
+  const hits = await fetchAll<{ trip_id: string; id: string }>((a, z) => cfg.admin.from('trip_items').select('trip_id, id').eq('kind', 'expense').not('data->>inst', 'is', null).order('trip_id').order('id').range(a, z));
   let n = 0;
   for (const tripId of [...new Set((hits ?? []).map(h => h.trip_id as string))]) {
-    const [{ data: row }, { data: items }, { data: ms }] = await Promise.all([
+    const [{ data: row }, items, { data: ms }] = await Promise.all([
       cfg.admin.from('trips').select('id, data').eq('id', tripId).maybeSingle(),
-      cfg.admin.from('trip_items').select('kind, data').eq('trip_id', tripId).in('kind', ['expense', 'payment']),
+      tripItems(cfg.admin, tripId),
       cfg.admin.from('trip_members').select('user_id, member_name').eq('trip_id', tripId),
     ]);
     if (!row) continue;
@@ -122,5 +131,6 @@ export async function GET(request: Request) {
   const settleUps = await settleReminders().catch(() => -1);
   const cfg = pushConfig();
   const photosRemoved = cfg ? await cleanupPhotos(cfg.admin).catch(() => -1) : -1;
-  return NextResponse.json({ ok: true, ms, flights, installments, settleUps, photosRemoved, at: new Date().toISOString() });
+  const pushLog = cfg ? await prunePushEvents(cfg.admin).catch(() => -1) : -1;
+  return NextResponse.json({ ok: true, ms, flights, installments, settleUps, photosRemoved, pushLog, at: new Date().toISOString() });
 }

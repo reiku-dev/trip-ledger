@@ -3,6 +3,7 @@
 // and GCash QR codes, and everything of deleted accounts. New uploads get a day of grace, since a photo is
 // uploaded a moment before the expense that uses it is saved.
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { fetchAll } from './paginate';
 
 const BUCKET = 'trip-media';
 const GRACE_MS = 24 * 36e5;
@@ -60,9 +61,11 @@ export async function cleanupPhotos(admin: SupabaseClient, now = Date.now()) {
     if (error) continue; // don't delete anything if we can't be sure
     if (!trip) { removed += await remove(admin, files.map(f => f.path)); continue; } // trip deleted: everything goes
     const used = new Set<string>([str((trip.data as { cover?: string })?.cover)]);
-    const { data: items, error: e2 } = await admin.from('trip_items').select('kind, data').eq('trip_id', tripId).in('kind', ['expense', 'payment']);
-    if (e2) continue;
-    for (const it of items ?? []) { const d = it.data as { receipt?: string; proof?: string }; used.add(str(d?.receipt)); used.add(str(d?.proof)); }
+    // Every item, not just the first 1000: a photo missing from this list would be deleted.
+    let items: { kind: string; data: unknown }[];
+    try { items = await fetchAll((a, z) => admin.from('trip_items').select('kind, data').eq('trip_id', tripId).in('kind', ['expense', 'payment']).order('id').range(a, z)); }
+    catch { continue; }
+    for (const it of items) { const d = it.data as { receipt?: string; proof?: string }; used.add(str(d?.receipt)); used.add(str(d?.proof)); }
     removed += await remove(admin, files.filter(f => old(f) && !used.has(f.path)).map(f => f.path));
   }
 
