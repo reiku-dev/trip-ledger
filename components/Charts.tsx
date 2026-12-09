@@ -32,7 +32,7 @@ export function Donut({ slices, size = 150, thick = 20, center, sub, label }: {
 export function Gauge({ pct, center, sub, label }: { pct: number; center: string; sub?: string; label: string }) {
   const w = 220, h = 124, r = 92, cx = w / 2, cy = 110, len = Math.PI * r;
   const p = Math.max(0, Math.min(1, pct / 100));
-  const color = pct > 100 ? 'var(--owe)' : pct >= 80 ? 'var(--mango)' : 'var(--pine)';
+  const color = pct > 100 ? 'var(--owe)' : pct >= 80 ? 'var(--warn)' : 'var(--pine)';
   const arc = `M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`;
   return (
     <svg className="gauge" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label}>

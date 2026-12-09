@@ -35,9 +35,9 @@ export function BudgetCard({ T, onEdit }: { T: Trip; onEdit: () => void }) {
       <div className="between"><h2>Budget</h2><button type="button" className="btn soft sm" onClick={onEdit}>Edit</button></div>
       <Gauge pct={pct} center={money(T, spent, T.budgetCur)} sub={`of ${money(T, T.budget, T.budgetCur)} · ${Math.round(pct)}%`}
         label={`${money(T, spent, T.budgetCur)} spent of ${money(T, T.budget, T.budgetCur)}, ${Math.round(pct)} percent`} />
-      {over ? <p className="alert bad" role="status"><b>Over budget by {money(T, -left, T.budgetCur)}</b></p>
-        : pct >= 80 ? <p className="alert warn" role="status"><b>{Math.round(pct)}% of the budget is used.</b> {money(T, left, T.budgetCur)} left{d > 0 ? ` for ${d} day${d === 1 ? '' : 's'}` : ''}.</p>
-        : projected > T.budget * 1.02 && d > 0 ? <p className="alert warn" role="status">At this pace the trip will cost about <b>{money(T, projected, T.budgetCur)}</b>, over the budget.</p> : null}
+      {over ? <p className="alert bad" role="status"><span><b>Over budget by {money(T, -left, T.budgetCur)}</b></span></p>
+        : pct >= 80 ? <p className="alert warn" role="status"><span><b>{Math.round(pct)}% of the budget is used.</b> {money(T, left, T.budgetCur)} left{d > 0 ? ` for ${d} day${d === 1 ? '' : 's'}` : ''}.</span></p>
+        : projected > T.budget * 1.02 && d > 0 ? <p className="alert warn" role="status"><span>At this pace the trip will cost about <b>{money(T, projected, T.budgetCur)}</b>, over the budget.</span></p> : null}
       <div className="kpis">
         <div><b className={`num ${over ? 'neg' : 'pos'}`}>{money(T, Math.abs(left), T.budgetCur)}</b><small>{over ? 'over' : 'left'}</small></div>
         <div><b className="num">{avgB ? money(T, avgB, T.budgetCur) : '—'}</b><small>daily average</small></div>

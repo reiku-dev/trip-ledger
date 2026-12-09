@@ -1222,3 +1222,20 @@ input.tl-dot:checked::after { content: '✓'; color: #fff; font-size: 13px; font
 .tl-stay .tl-dot { background: color-mix(in srgb, var(--c-lodging) 18%, transparent); }
 .tl-flight .tl-dot { background: color-mix(in srgb, var(--pine) 16%, transparent); }
 .tl-flight .flight { margin: 0; }
+
+/* Export screen */
+.fmt-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fmt-cards label { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 12px 6px; border: 1.5px solid var(--line); border-radius: var(--r-md); background: var(--surface); cursor: pointer; }
+.fmt-cards label.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink) inset; }
+.fmt-cards input { position: absolute; opacity: 0; pointer-events: none; }
+.fmt-cards label:focus-within { outline: 2px solid var(--pine); outline-offset: 2px; }
+.fmt-i { font-size: 22px; line-height: 1.2; }
+.fmt-cards small { color: var(--muted); font-size: var(--fs-xs); }
+.rchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.rchips .chip { font: inherit; font-size: var(--fs-s); padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.rchips .chip.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.r-receipts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.r-receipts figure { margin: 0; break-inside: avoid; }
+.r-receipts img, .r-receipts .r-ph { width: 100%; max-height: 360px; object-fit: contain; border: 1px solid #ddd; border-radius: 6px; background: #fafafa; display: block; }
+.r-receipts .r-ph { height: 160px; display: grid; place-items: center; color: #999; font-size: 12px; }
+.r-receipts figcaption { font-size: 11px; margin-top: 4px; color: #444; }

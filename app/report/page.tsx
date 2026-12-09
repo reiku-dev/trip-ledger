@@ -1,12 +1,13 @@
 'use client';
 
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
+import { useSignedUrl } from '@/lib/media';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useApp, useRequireUser } from '../providers';
 import {
   balances, conv, fmtD, rateOf, tripCountries, tripCurs, fundStats, isLocal, money, settle, symOf, tripDates, tripDayList, ymd, type Trip,
-  nights, paidByText, statementOf,
+  nights, paidByText, statementOf, todayYmd, type Expense,
 } from '@/lib/ledger';
 import { categoryOf } from '@/lib/categories';
 import { countryName, flag, provinceName } from '@/lib/countries';
@@ -108,6 +109,17 @@ function StatementView({ T, person }: { T: Trip; person: string }) {
   );
 }
 
+function ReceiptTile({ T, e }: { T: Trip; e: Expense }) {
+  const { sb } = useApp();
+  const url = useSignedUrl(sb, e.receipt);
+  return (
+    <figure>
+      {url ? <img src={url} alt={`Receipt: ${e.desc}`} /> : <div className="r-ph">Loading…</div>}
+      <figcaption><b>{e.desc}</b> · {money(T, e.amt, e.cur)}{e.at ? ` · ${fmtD(e.at)}` : ''}</figcaption>
+    </figure>
+  );
+}
+
 function Report() {
   const params = useSearchParams();
   const router = useRouter();
@@ -115,10 +127,25 @@ function Report() {
   const person = params.get('person') || '';
   const user = useRequireUser();
   const { snap } = useApp();
+  const [fmt, setFmt] = useState<'pdf' | 'xlsx' | 'csv'>('pdf');
+  const [range, setRange] = useState<{ from: string; to: string }>({ from: '', to: '' });
+  const [inc, setInc] = useState({ expenses: true, payments: true, itinerary: true, receipts: false });
   if (!user) return <p className="empty center">Loading…</p>;
-  const T = snap.trips[id];
-  if (!T) return snap.loaded ? <div className="emptybox"><b>Trip not found.</b><Link href="/">Back to my trips</Link></div> : <p className="empty center">Loading trip…</p>;
+  const T0 = snap.trips[id];
+  if (!T0) return snap.loaded ? <div className="emptybox"><b>Trip not found.</b><Link href="/">Back to my trips</Link></div> : <p className="empty center">Loading trip…</p>;
 
+  // Only the chosen dates: expenses and payments outside them are left out of everything below.
+  const ranged = !!(range.from || range.to);
+  const inRange = (at: number | null | undefined) => !ranged || (!!at && (!range.from || ymd(at) >= range.from) && (!range.to || ymd(at) <= range.to));
+  const T: Trip = ranged ? { ...T0, expenses: T0.expenses.filter(e => inRange(e.at)), payments: T0.payments.filter(p => inRange(p.at)) } : T0;
+  const tripDays = tripDayList(T0);
+  const today = todayYmd();
+  const chips: [string, { from: string; to: string }][] = [
+    ['Whole trip', { from: '', to: '' }],
+    ...(tripDays.includes(today) ? [['Today', { from: today, to: today }] as [string, { from: string; to: string }]] : []),
+    ...(tripDays.length > 2 ? [['First half', { from: tripDays[0], to: tripDays[Math.floor(tripDays.length / 2) - 1] }], ['Second half', { from: tripDays[Math.floor(tripDays.length / 2)], to: tripDays[tripDays.length - 1] }]] as [string, { from: string; to: string }][] : []),
+  ];
+  const receipts = inc.receipts ? [...T.expenses].filter(e => e.receipt).sort((a, c) => (a.at || 0) - (c.at || 0)) : [];
   const V = T.view, L = isLocal(T);
   const { b, owed, paid } = balances(T);
   const total = T.expenses.reduce((s, e) => s + conv(T, e.amt, e.cur, V), 0);
@@ -161,10 +188,43 @@ function Report() {
             {T.members.map(m => <option key={m} value={m}>Statement for {m}</option>)}
           </select>
         </div>
-        <button type="button" className="btn mango" onClick={() => window.print()}>Save as PDF</button>
-        <button type="button" className="btn soft" onClick={() => void downloadXlsx()}>Download Excel</button>
-        <button type="button" className="btn ghost" onClick={download}>CSV</button>
-        <p className="hint">“Save as PDF” opens print. Choose <b>Save as PDF</b> as the printer. The Excel file has a summary, every expense and payment, and a statement for each person; it also opens in Google Sheets and Numbers.</p>
+        <div className="field" style={{ flexBasis: '100%' }}>
+          <span className="label">Format</span>
+          <div className="fmt-cards" role="radiogroup" aria-label="Format">
+            {([['pdf', 'PDF', 'Report to print or share'], ['xlsx', 'Excel', 'Sheets for every person'], ['csv', 'CSV', 'Plain spreadsheet']] as const).map(([k, t, d]) => (
+              <label key={k} className={fmt === k ? 'on' : ''}>
+                <input type="radio" name="fmt" checked={fmt === k} onChange={() => setFmt(k)} />
+                <span className="fmt-i" aria-hidden="true">{k === 'pdf' ? '📄' : k === 'xlsx' ? '📊' : '🧾'}</span>
+                <b>{t}</b><small>{d}</small>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="field" style={{ flexBasis: '100%' }}>
+          <span className="label">Dates</span>
+          <div className="row">
+            <div className="field"><label className="label" htmlFor="rFrom">From</label><input id="rFrom" type="date" value={range.from} onChange={e => setRange(r => ({ ...r, from: e.target.value }))} /></div>
+            <div className="field"><label className="label" htmlFor="rTo">To</label><input id="rTo" type="date" value={range.to} min={range.from || undefined} onChange={e => setRange(r => ({ ...r, to: e.target.value }))} /></div>
+          </div>
+          <div className="rchips">
+            {chips.map(([label, r]) => (
+              <button key={label} type="button" className={`chip${range.from === r.from && range.to === r.to ? ' on' : ''}`} onClick={() => setRange(r)}>{label}</button>
+            ))}
+          </div>
+        </div>
+        {!T.members.includes(person) && (
+          <div className="field" style={{ flexBasis: '100%' }}>
+            <span className="label">Include</span>
+            {([['expenses', 'Expenses'], ['payments', 'Payments (settlement history)'], ['itinerary', 'Flights, stays and days'], ['receipts', 'Receipt photos']] as const).map(([k, t]) => (
+              <label key={k} className="checkline"><input type="checkbox" checked={inc[k]} onChange={e => setInc(x => ({ ...x, [k]: e.target.checked }))} /> {t}</label>
+            ))}
+          </div>
+        )}
+        <button type="button" className="btn mango block" onClick={() => (fmt === 'pdf' ? window.print() : fmt === 'xlsx' ? void downloadXlsx() : download())}>
+          {fmt === 'pdf' ? 'Save as PDF' : fmt === 'xlsx' ? 'Download Excel' : 'Download CSV'}
+        </button>
+        <p className="hint">{fmt === 'pdf' ? <>Opens print. Choose <b>Save as PDF</b> as the printer. What you see below is what you get.</> : fmt === 'xlsx' ? 'A summary, every expense and payment, and a statement sheet for each person. Opens in Excel, Google Sheets and Numbers.' : 'Every expense, per-person totals and payments in one sheet.'}
+          {ranged && ' Only expenses and payments in the chosen dates are included, and balances count only those.'}</p>
       </div>
 
       {T.members.includes(person) ? <StatementView T={T} person={person} /> : (
@@ -182,7 +242,8 @@ function Report() {
           <div><span>Expenses</span><b>{T.expenses.length}</b></div>
         </section>
 
-        {T.flights.length > 0 && (<>
+        {ranged && <p className="hint">{range.from ? fmtD(new Date(range.from + 'T12:00:00').getTime()) : 'Start'} to {range.to ? fmtD(new Date(range.to + 'T12:00:00').getTime()) : 'end'} only.</p>}
+        {inc.itinerary && T.flights.length > 0 && (<>
           <h2>Flights</h2>
           <table><tbody>{sortFlights(T.flights).map(f => (
             <tr key={f.id}>
@@ -194,7 +255,7 @@ function Report() {
           ))}</tbody></table>
         </>)}
 
-        {T.stays.length > 0 && (<>
+        {inc.itinerary && T.stays.length > 0 && (<>
           <h2>Stays</h2>
           <table><tbody>{T.stays.map(st => (
             <tr key={st.id}>
@@ -224,6 +285,7 @@ function Report() {
           <p>Held by {T.fund.holder}. Collected {money(T, f.collected / 100, V)}, spent {money(T, f.spent / 100, V)}, left {money(T, f.left / 100, V)}.</p>
         </>)}
 
+        {inc.expenses && (<>
         <h2>Expenses</h2>
         <table className="r-exp">
           <thead><tr><th>Date</th><th>What for</th><th>Paid by</th><th>Split</th><th className="n">Amount</th></tr></thead>
@@ -237,15 +299,16 @@ function Report() {
             </tr>
           ))}</tbody>
         </table>
+        </>)}
 
-        {T.payments.length > 0 && (<>
+        {inc.payments && T.payments.length > 0 && (<>
           <h2>Payments made</h2>
           <table><tbody>{T.payments.map(p => (
             <tr key={p.id}><td className="nw">{p.at ? fmtD(p.at) : ''}</td><td>{p.from} → {p.fund ? 'common fund' : p.to}{p.pending && ' (not confirmed yet)'}{p.ref && <small>Ref {p.ref}</small>}</td><td className="n">{money(T, p.amt, p.cur)}</td></tr>
           ))}</tbody></table>
         </>)}
 
-        {days.length > 0 && (<>
+        {inc.itinerary && days.length > 0 && (<>
           <h2>Days</h2>
           {days.map(d => {
             const j = T.journal[d];
@@ -260,6 +323,10 @@ function Report() {
           })}
         </>)}
 
+        {receipts.length > 0 && (<>
+          <h2>Receipts</h2>
+          <div className="r-receipts">{receipts.map(e => <ReceiptTile key={e.id} T={T} e={e} />)}</div>
+        </>)}
         <footer className="r-foot">Made with Trip Ledger · mytrip-ledger.vercel.app · {fmtD(Date.now(), true)}</footer>
       </article>
       )}
