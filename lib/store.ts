@@ -369,7 +369,17 @@ export class TripStore {
         diff('comment', t.comments, prev?.comments ?? []);
         diff('log', t.log, prev?.log ?? []);
       }
-      if (opts.server) this.queue({ k: 'rpc', tripId: t.id, id: newOpId(), fn: opts.server.fn, args: { t: t.id, ...opts.server.args }, fallback: viaServer });
+      if (opts.server) {
+        const op: Op = { k: 'rpc', tripId: t.id, id: newOpId(), fn: opts.server.fn, args: { t: t.id, ...opts.server.args }, fallback: viaServer };
+        this.queue(op);
+        // A rename must reach the server before the renamed roster does: from 0015 only rename_member may replace a name
+        // on the roster (it renames the trip details itself), so the trip details sent after it match and go through.
+        if (opts.server.fn === 'rename_member') {
+          const rk = opKey(op), tk = `trip:${t.id}`;
+          const ti = this.order.indexOf(tk);
+          if (ti >= 0 && ti < this.order.indexOf(rk)) { this.order = this.order.filter(k => k !== rk); this.order.splice(ti, 0, rk); this.writeCache(); }
+        }
+      }
     }
     if (!prev && !t.ownerId) t = { ...t, ownerId: this.uid, accounts: [{ userId: this.uid, memberName: t.me, displayName: this.displayName, role: 'owner', pay: this.myPay }] };
     this.trips = { ...this.trips, [t.id]: t };
