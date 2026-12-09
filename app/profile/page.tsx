@@ -172,7 +172,7 @@ export default function ProfilePage() {
           <Link className="btn ghost sm" href="/new">Import a trip</Link>
           <button className="btn ghost sm" type="button" onClick={exportAll} disabled={!trips.length}>Copy backup of all trips</button>
         </div>
-        <p className="hint">Your trips and profile are private to your account. Only your passport's expiry date is kept, for the reminder. <Link href="/privacy">Privacy</Link></p>
+        <p className="hint">Your trips and profile are private to your account. Only your passport's expiry date is kept, for the reminder. <Link href="/privacy">Privacy</Link> · <Link href="/guides">Guides</Link></p>
         <button className="btn ghost block" type="button" onClick={downloadMyData}>Download my data</button>
         <InstallRow />
         <Link className="btn ghost block" href="/new?import=1">Import a trip from backup data</Link>
