@@ -14,7 +14,11 @@ export function DailyOverview({ T, onOpen }: { T: Trip; onOpen: (id: string) => 
   const today = todayYmd();
   const [day, setDay] = useState(() => (days.includes(today) ? today : days.find(d => T.expenses.some(e => e.at && ymd(e.at) === d)) ?? days[0] ?? today));
   const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => { strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, []);
+  // Center the chosen day in the strip by scrolling the strip itself (scrollIntoView could also move the page).
+  useEffect(() => {
+    const el = strip.current, b = el?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (el && b) el.scrollLeft = b.offsetLeft - el.offsetLeft - (el.clientWidth - b.offsetWidth) / 2;
+  }, []);
   if (days.length < 2 || !T.expenses.length) return null;
 
   const V = T.view;

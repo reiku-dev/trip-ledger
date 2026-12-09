@@ -15,10 +15,10 @@
   --shadow: 0 1px 2px rgba(16, 16, 20, .04);
   --r-sm: 8px; --r-md: 10px; --radius: 14px; --r-btn: 10px;
   --fs-xs: 12px; --fs-s: 13px; --fs-m: 14px; --fs-b: 15px; --fs-l: 17px; --fs-xl: 20px; --fs-2xl: 26px; --fs-3xl: 34px;
-  --f-display: "Twemoji Country Flags", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --f-body: "Twemoji Country Flags", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --f-display: "Twemoji Country Flags", var(--font-inter-ext), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --f-body: "Twemoji Country Flags", var(--font-inter-ext), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --f-num: var(--f-body);
-  --f-code: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --f-code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --nav-h: 72px;
   --share: #6ee7b7; /* accent on the dark share cards (Wrapped, recap) */
 }
@@ -1340,13 +1340,23 @@ input.tl-dot:checked::after { content: '✓'; color: #fff; font-size: 13px; font
   background: radial-gradient(closest-side, color-mix(in srgb, var(--bg) 80%, transparent), transparent); }
 .login-hero { isolation: isolate; }
 .login-hero { position: relative; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 460px; padding: 8px 4px 0; }
-.login-logo { border-radius: 16px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
-.login-hero h1 { font-size: clamp(34px, 10vw, 46px); line-height: 1; margin: 6px 0 0; letter-spacing: -0.02em; }
-.login-hero .sub { margin: 0; color: var(--muted); font-size: var(--fs-m); max-width: 32ch; }
-.login-perks { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 0; margin: 6px 0 0; }
-.login-perks li { font-size: var(--fs-xs); font-weight: 600; padding: 5px 10px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid var(--line); backdrop-filter: blur(6px); }
+.login-logo { width: 48px; height: 48px; border-radius: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+.login-hero h1 { font-size: 30px; line-height: 1.05; margin: 4px 0 0; letter-spacing: -0.02em; }
+.login-hero .sub { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.4; max-width: 36ch; text-wrap: balance; }
+.login-perks { list-style: none; display: flex; justify-content: center; gap: 0; padding: 0; margin: 2px 0 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.login-perks li + li::before { content: '·'; margin: 0 8px; opacity: .6; }
 .wrap[data-page="/login"] .authbox { position: relative; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 12px 40px rgba(0,0,0,.12); }
-.login-title { margin: 0 0 4px; font-size: var(--fs-l); text-align: center; }
+.login-title { margin: 0 0 2px; font-size: 17px; text-align: center; }
+.wrap[data-page="/login"] { gap: 14px; padding-top: max(20px, 6vh); }
+.wrap[data-page="/login"] .authbox { max-width: 380px; padding: 18px; gap: 12px; display: flex; flex-direction: column; border-radius: 20px; }
+.wrap[data-page="/login"] .authbox input { min-height: 44px; }
+.wrap[data-page="/login"] .authbox .err:empty { display: none; }
+.wrap[data-page="/login"] .authbox .btn { min-height: 46px; }
+.login-form { gap: 10px; }
+.login-forgot { align-self: center; font-size: 13px; }
+.login-switch { margin: 0; text-align: center; font-size: 13px; color: var(--muted); }
+.login-switch .link { font-size: 13px; }
+.login-links { font-size: 12px; }
 .login-links { position: relative; margin: 0; text-align: center; }
 .gbtn { border-radius: 999px; overflow: hidden; color-scheme: light; align-self: center; max-width: 100%; }
 .gbtn iframe { display: block; margin: 0 !important; }

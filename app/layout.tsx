@@ -1,4 +1,11 @@
 import type { Metadata, Viewport } from 'next';
+import localFont from 'next/font/local';
+
+// Inter, served from this site (no Google Fonts request), preloaded, with a fallback sized to match it,
+// so text doesn't jump when the font arrives. The second file has ₱ and accented letters.
+const inter = localFont({ src: './fonts/inter-latin.woff2', variable: '--font-inter', weight: '100 900', display: 'swap', adjustFontFallback: 'Arial', fallback: ['system-ui', 'Arial'] });
+// Listed first in the font stack: it only has the extra glyphs, so everything else falls through to the main file.
+const interExt = localFont({ src: './fonts/inter-latin-ext.woff2', variable: '--font-inter-ext', weight: '100 900', display: 'swap', preload: false, adjustFontFallback: false, fallback: [] });
 import { Providers } from './providers';
 import InstallPrompt from '@/components/InstallPrompt';
 import { THEME_BOOT } from '@/lib/themes';
@@ -21,17 +28,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${interExt.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         {/* Keep Chrome's install event so our own "Install app" panel can use it. */}
         <script dangerouslySetInnerHTML={{ __html: "window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__bip=e;window.dispatchEvent(new Event('tl-bip'))});window.addEventListener('appinstalled',function(){window.__bip=null;window.dispatchEvent(new Event('tl-bip'))});" }} />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap"
-        />
       </head>
       <body>
         <Providers>{children}<InstallPrompt /></Providers>
