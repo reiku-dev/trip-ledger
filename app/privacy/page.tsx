@@ -7,7 +7,7 @@ export default function PrivacyPage() {
     <section className="card stack prose">
       <Link className="back" href="/">‹ Trip Ledger</Link>
       <h1>Privacy Policy</h1>
-      <p className="hint">Last updated December 8, 2026</p>
+      <p className="hint">Last updated December 9, 2026</p>
       <p>Trip Ledger is a personal app for planning trips and splitting trip expenses with friends. This page explains what it stores, who can see it, and how to delete it. We follow the Philippine Data Privacy Act of 2012 (Republic Act No. 10173).</p>
 
       <h2>What we collect</h2>
@@ -28,8 +28,9 @@ export default function PrivacyPage() {
       <h2>Who can see it</h2>
       <ul>
         <li><b>People on your trip</b> can see and edit that trip&apos;s details, expenses, payments, photos, receipts, comments and activity. Anyone with a trip&apos;s invite link can join it, so only share the link with people you trust. The trip owner can turn the link off and remove members.</li>
+        <li><b>Your payment details</b> (bank or e-wallet, account name and number, and QR code), if you add them, are shown to the people on your trips so they can pay you back.</li>
         <li><b>Your profile, passport expiry, visas and emergency contact</b> are visible only to you. They are never shown to other users, even people on the same trip.</li>
-        <li><b>Error reports</b> are readable only by the app owner.</li>
+        <li><b>Error reports</b> are readable only by the app owner. They aren&apos;t linked to your account, and email addresses and sign-in tokens are removed before they are saved.</li>
       </ul>
 
       <h2>Where it is stored and who processes it</h2>
@@ -49,7 +50,10 @@ export default function PrivacyPage() {
       <p>Under the Data Privacy Act you can ask what data we hold about you, get a copy, correct it, object to its use, or have it deleted. You can see and correct most of it directly in the app, download a trip as a report, and download all your data in one file from Profile → Download my data. You can also complain to the National Privacy Commission (privacy.gov.ph).</p>
 
       <h2>Deleting your data</h2>
-      <p>You can delete any expense, payment, photo or trip inside the app. To delete your account and all its data, go to <b>Profile → Delete my account</b>, or open <Link href="/delete-account">mytrip-ledger.vercel.app/delete-account</Link>. This removes your profile, passport expiry, notification subscriptions, the trips you created and their photos, and your place on trips others shared with you. If you can&apos;t sign in, contact the app owner using the support email shown on Google&apos;s sign-in screen.</p>
+      <p>You can delete any expense, payment, photo or trip inside the app. To delete your account and all its data, go to <b>Profile → Delete my account</b>, or open <Link href="/delete-account">mytrip-ledger.vercel.app/delete-account</Link>. This removes your profile, passport expiry, notification subscriptions, the trips you created and their photos, and your place on trips others shared with you. If you can&apos;t sign in, email <a href="mailto:developer.kurei@gmail.com">developer.kurei@gmail.com</a> from the address you signed up with.</p>
+
+      <h2>Contact</h2>
+      <p>For questions about your data, requests under the Data Privacy Act, or to report a privacy or security problem, email the app owner, who handles data protection for Trip Ledger: <a href="mailto:developer.kurei@gmail.com">developer.kurei@gmail.com</a>. We aim to reply within 15 days.</p>
 
       <h2>Changes</h2>
       <p>If this policy changes, we&apos;ll update the date at the top of this page.</p>
