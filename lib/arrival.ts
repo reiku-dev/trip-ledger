@@ -7,7 +7,7 @@ export const ETRAVEL: TravelForm = {
   when: 'Filipinos fill it in before flying out and again before coming home, within 72 hours of each flight. Also on the eGovPH app.',
 };
 
-const FORMS: TravelForm[] = [
+export const FORMS: TravelForm[] = [
   { code: 'TW', name: 'Taiwan Arrival Card (TWAC)', url: 'https://twac.immigration.gov.tw', when: 'Within 7 days before you arrive.' },
   { code: 'KR', name: 'Korea e-Arrival Card', url: 'https://www.e-arrivalcard.go.kr', when: 'Within 3 days before you arrive. Not needed with a K-ETA.' },
   { code: 'JP', name: 'Visit Japan Web', url: 'https://services.digital.go.jp/en/visit-japan-web/', when: 'Immigration and customs QR codes. Optional, but it makes arrival faster.', optional: true },
