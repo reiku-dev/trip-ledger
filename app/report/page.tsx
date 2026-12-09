@@ -128,6 +128,16 @@ function Report() {
   const days = tripDayList(T).filter(d => T.plan.some(p => p.day === d) || T.journal[d]);
   const exps = [...T.expenses].sort((a, c) => (a.at || 0) - (c.at || 0));
 
+  async function downloadXlsx() {
+    const { tripWorkbook } = await import('@/lib/trip-xlsx'); // only loaded when someone taps it
+    const bytes = tripWorkbook(T);
+    const blob = new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${T.name.replace(/[^\w\- ]+/g, '').trim() || 'trip'} - Trip Ledger.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
   function download() {
     const blob = new Blob([csvFor(T)], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -152,8 +162,9 @@ function Report() {
           </select>
         </div>
         <button type="button" className="btn mango" onClick={() => window.print()}>Save as PDF</button>
-        <button type="button" className="btn soft" onClick={download}>Download spreadsheet</button>
-        <p className="hint">“Save as PDF” opens print. Choose <b>Save as PDF</b> as the printer. The spreadsheet opens in Excel or Google Sheets.</p>
+        <button type="button" className="btn soft" onClick={() => void downloadXlsx()}>Download Excel</button>
+        <button type="button" className="btn ghost" onClick={download}>CSV</button>
+        <p className="hint">“Save as PDF” opens print. Choose <b>Save as PDF</b> as the printer. The Excel file has a summary, every expense and payment, and a statement for each person; it also opens in Google Sheets and Numbers.</p>
       </div>
 
       {T.members.includes(person) ? <StatementView T={T} person={person} /> : (
