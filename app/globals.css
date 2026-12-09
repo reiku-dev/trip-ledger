@@ -1260,3 +1260,20 @@ input.tl-dot:checked::after { content: '✓'; color: #fff; font-size: 13px; font
 .cal-sw { width: 6px; align-self: stretch; border-radius: 3px; }
 .cal-entry { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: inherit; text-decoration: none; }
 .cal-entry span:first-of-type { flex: 1; color: var(--muted); font-size: var(--fs-s); }
+
+/* Daily overview day strip */
+.daystrip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 8px -4px 4px; padding: 2px 4px; scroll-snap-type: x proximity; }
+.daystrip::-webkit-scrollbar { display: none; }
+.daystrip button { flex: 0 0 auto; min-width: 46px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 4px; border-radius: 14px; border: 0; background: transparent; color: var(--ink); font: inherit; cursor: pointer; scroll-snap-align: center; }
+.daystrip small { font-size: 10px; font-weight: 700; color: var(--muted); letter-spacing: .04em; }
+.daystrip b { font-family: var(--f-num); font-size: var(--fs-l); }
+.daystrip button.today small { color: var(--ink); }
+.daystrip button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.daystrip button[aria-pressed="true"] small { color: var(--bg); opacity: .8; }
+
+/* Add expense: big amount and category tiles */
+.amtrow.big input { font-size: 34px; font-weight: 700; font-family: var(--f-num); text-align: center; padding: 14px 10px; }
+.catgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.catgrid button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border-radius: var(--r-md); border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-s); cursor: pointer; }
+.catgrid button[aria-checked="true"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink) inset; font-weight: 700; }
+.catgrid .cat-ico { width: 36px; height: 36px; border-radius: 12px; }

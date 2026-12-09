@@ -345,7 +345,7 @@ export function shares(cents: number, split: string[]) {
   return o;
 }
 
-const cents = (T: Trip, a: number, c: string) => Math.round(conv(T, a, c, T.view) * 100);
+export const cents = (T: Trip, a: number, c: string) => Math.round(conv(T, a, c, T.view) * 100);
 
 export function balances(T: Trip) {
   const z = () => Object.fromEntries(T.members.map(m => [m, 0])) as Record<string, number>;
