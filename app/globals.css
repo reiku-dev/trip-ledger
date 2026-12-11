@@ -1363,3 +1363,10 @@ input.tl-dot:checked::after { content: '✓'; color: #fff; font-size: 13px; font
 
 /* Nothing on the sign-in page may push the screen sideways. */
 html:has(.sky), html:has(.sky) body { overflow-x: clip; }
+/* Phones: sign-in card sits at the bottom, the map and planes get the space between it and the title. */
+@media (max-width: 899px) and (min-height: 640px) {
+  .wrap[data-page="/login"] { min-height: 100vh; min-height: 100dvh; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+  .wrap[data-page="/login"] .authbox { margin-top: auto; }
+  .sky { height: 100vh; height: 100dvh; }
+  .sky::after { background: linear-gradient(to bottom, transparent 0%, transparent 70%, color-mix(in srgb, var(--bg) 70%, transparent) 100%); }
+}
